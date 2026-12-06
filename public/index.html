@@ -428,7 +428,6 @@
 
           <div id="calendarGrid" class="calendar-grid"></div>
         </div>
-        <div id="mobileCalendarDay" class="mobile-calendar-day"></div>
       </section>
 
       <!-- TAB 5: QUẢN LÝ NHÀ CUNG CẤP -->
@@ -759,9 +758,9 @@
   </div>
 
   <dialog id="calendarDayDialog" class="modal" aria-labelledby="selectedDayTitle">
-    <div id="calendarDayDetails" class="card">
+    <div class="card calendar-day-content">
       <div class="modal-header">
-        <h3 id="selectedDayTitle" tabindex="-1">Chi tiết ngày</h3>
+        <h3 id="selectedDayTitle">Chi tiết ngày</h3>
         <button type="button" id="closeCalendarDayBtn" class="icon-btn" aria-label="Đóng chi tiết ngày" autofocus>✕</button>
       </div>
       <div id="selectedDayList" class="day-detail-list"></div>
