@@ -3,6 +3,9 @@ const ALLOWED_RECURRENCES = new Set(['none', 'daily', 'weekly', 'monthly']);
 const ALLOWED_MEDIA_TYPES = new Set(['video', 'web', 'tool', 'doc']);
 const ALLOWED_LIFE_EVENT_TYPES = new Set(['birthday', 'wedding', 'funeral', 'anniversary']);
 const ALLOWED_CALENDAR_TYPES = new Set(['solar', 'lunar']);
+const ALLOWED_MAINT_TYPES = new Set(['incident', 'pm', 'inspection', 'handover', 'spare_part']);
+const ALLOWED_MAINT_SEVERITIES = new Set(['critical', 'high', 'normal']);
+const ALLOWED_MAINT_STATUSES = new Set(['open', 'in_progress', 'waiting_parts', 'resolved']);
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_REGEX = /^\d{4}-\d{2}$/;
 const TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -94,9 +97,42 @@ async function ensureSchema(db) {
         updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
       )
     `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS maintenance_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        equipment_name TEXT NOT NULL,
+        area TEXT DEFAULT '',
+        log_type TEXT NOT NULL DEFAULT 'incident' CHECK (log_type IN ('incident', 'pm', 'inspection', 'handover', 'spare_part')),
+        severity TEXT NOT NULL DEFAULT 'normal' CHECK (severity IN ('critical', 'high', 'normal')),
+        status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_progress', 'waiting_parts', 'resolved')),
+        assignee TEXT DEFAULT '',
+        log_date TEXT NOT NULL,
+        notes TEXT DEFAULT '',
+        resolution TEXT DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+      )
+    `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS media_notes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        tag TEXT DEFAULT '',
+        notes TEXT DEFAULT '',
+        image_data TEXT NOT NULL,
+        original_size INTEGER NOT NULL DEFAULT 0,
+        compressed_size INTEGER NOT NULL DEFAULT 0,
+        width INTEGER NOT NULL DEFAULT 0,
+        height INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+      )
+    `),
     db.prepare('CREATE INDEX IF NOT EXISTS idx_tasks_date ON tasks(task_date)'),
     db.prepare('CREATE INDEX IF NOT EXISTS idx_tasks_priority ON tasks(is_priority, task_date)'),
     db.prepare('CREATE INDEX IF NOT EXISTS idx_tasks_completed ON tasks(is_completed, task_date)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_maint_status ON maintenance_logs(status, severity, log_date)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_media_created ON media_notes(created_at)'),
   ]);
 
   // Safely migrate existing tasks table from v1 if columns are missing
@@ -198,7 +234,9 @@ function validateTaskPayload(body, isPartial = false) {
 
   if (!isPartial || body.task_date !== undefined) {
     const taskDate = typeof body.task_date === 'string' ? body.task_date.trim() : '';
-    if (!DATE_REGEX.test(taskDate)) return { error: 'Ngày thực hiện phải đúng định dạng YYYY-MM-DD.' };
+    if (taskDate !== '' && !DATE_REGEX.test(taskDate)) {
+      return { error: 'Ngày thực hiện phải đúng định dạng YYYY-MM-DD.' };
+    }
     result.task_date = taskDate;
   }
 
@@ -246,8 +284,9 @@ const TASK_ORDER = `
     is_completed ASC,
     is_priority DESC,
     CASE
-      WHEN deadline_date != '' AND deadline_date < task_date THEN deadline_date
-      ELSE task_date
+      WHEN deadline_date != '' AND (task_date = '' OR deadline_date < task_date) THEN deadline_date
+      WHEN task_date != '' THEN task_date
+      ELSE '9999-12-31'
     END ASC,
     CASE WHEN deadline_date != '' THEN deadline_date ELSE '9999-12-31' END ASC,
     task_time ASC,

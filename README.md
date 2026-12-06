@@ -25,51 +25,28 @@
 └── README.md
 ```
 
----
+## Triển khai trên Cloudflare Workers
 
-## Hướng dẫn đẩy lên GitHub & triển khai lên Cloudflare + D1
+Repo triển khai là [thanhdatck94-gif/daily-note-dat](https://github.com/thanhdatck94-gif/daily-note-dat), nhánh `main`. Worker trong Cloudflare phải có tên `daily-note-dat` để khớp với `wrangler.toml`.
 
-### Bước 1: Đẩy code lên GitHub
+### Kết nối GitHub
 
-Tạo một repository mới trên GitHub (ví dụ `daily-note-tracker`), sau đó chạy trong thư mục dự án:
+1. Đăng nhập GitHub bằng `thanhdatck94-gif`. Trong **Settings → Applications → Installed GitHub Apps**, cấu hình ứng dụng Cloudflare để ứng dụng có quyền truy cập repo `daily-note-dat`.
+2. Trên Cloudflare, vào **Workers & Pages → daily-note-dat → Settings → Builds**. Dùng **Manage** để kiểm tra quyền. Nếu kết nối trỏ sai hoặc đã mất quyền, dùng **Disconnect** rồi **Connect** lại với repo mới.
+3. Chọn nhánh `main`, thư mục gốc `/`, để trống **Build command** và đặt **Deploy command** thành `npx wrangler deploy`. Chạy build lại sau khi GitHub đã có nhánh `main`.
 
-```bash
-git init
-git add .
-git commit -m "Initial commit: Daily note and task tracker with Cloudflare D1"
-git branch -M main
-git remote add origin https://github.com/<TEN_GITHUB_CUA_BAN>/daily-note-tracker.git
-git push -u origin main
-```
+Lỗi **Fetching repository failed** xảy ra trước khi Wrangler chạy. Kiểm tra nhánh và quyền của ứng dụng GitHub trước khi thử lại. [Hướng dẫn tích hợp GitHub của Cloudflare](https://developers.cloudflare.com/workers/ci-cd/builds/git-integration/github-integration/).
 
-### Bước 2: Tạo Database Cloudflare D1
+### Khởi tạo D1 và kiểm tra
 
-Bạn có thể tạo bằng **Cloudflare Dashboard** hoặc **Wrangler CLI**:
+Kiểm tra tên và ID của D1 mới trong Cloudflare. Cả hai phải khớp với cấu hình trong `wrangler.toml`, và Worker truy cập cơ sở dữ liệu qua binding `DB`. Áp dụng migration từ thư mục gốc bằng Wrangler trên đúng tài khoản Cloudflare.
 
-**Cách A — Qua Cloudflare Dashboard (Không cần cài Node.js):**
-1. Đăng nhập [Cloudflare Dashboard](https://dash.cloudflare.com/) → vào **Storage & Databases** → **D1 SQL Database** → **Create**.
-2. Đặt tên database là `daily-notes-db`.
-3. Copy **Database ID** vừa tạo và dán vào file `wrangler.toml` thay cho `YOUR_D1_DATABASE_ID` (sau đó commit & push lên GitHub).
-4. Trong tab **Console** của `daily-notes-db`, copy nội dung file `migrations/0001_init.sql` và bấm **Execute** để tạo bảng `tasks`.
-
-**Cách B — Qua Wrangler CLI (Nếu máy đã cài Node.js):**
-```bash
+```sh
 npm install
 npx wrangler login
-npx wrangler d1 create daily-notes-db
-# Cập nhật database_id vào wrangler.toml
+npx wrangler d1 list
+npx wrangler d1 migrations list DB --remote
 npm run db:migrate:remote
 ```
 
-### Bước 3: Triển khai từ GitHub lên Cloudflare
-
-1. Trên Cloudflare Dashboard → **Compute (Workers & Pages)** → **Create** → **Workers** → **Import a repository** (Connect to Git).
-2. Chọn repository GitHub `daily-note-tracker`.
-3. Ở phần cấu hình Build/Deploy:
-   - **Build command**: để trống (dự án không cần bước build phức tạp).
-   - **Deploy command**: `npx wrangler deploy`
-4. Sau khi deploy xong, vào **Settings** của Worker → **Bindings** → kiểm tra hoặc thêm binding D1:
-   - **Variable name**: `DB`
-   - **D1 database**: `daily-notes-db`
-5. Mở URL `*.workers.dev` được cấp để sử dụng ứng dụng với dữ liệu lưu trên Cloudflare D1.
-"# daily-note-tracker" 
+Với D1 đã có bảng hoặc dữ liệu, kiểm tra lịch sử migration trước khi áp dụng. Migration thiết lập schema, còn dữ liệu cũ cần được nhập riêng. Sau khi triển khai thành công, mở `/api/health` và `/api/tasks` trên URL của Worker để xác nhận API và kết nối D1. Khi cần triển khai trực tiếp từ máy đã đăng nhập Cloudflare, chạy `npm run deploy`.

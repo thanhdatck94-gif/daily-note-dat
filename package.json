@@ -1,13 +1,13 @@
 {
-  "name": "daily-note-tracker",
+  "name": "daily-note-dat",
   "version": "1.0.0",
   "private": true,
   "description": "Ứng dụng ghi chú, sự kiện và theo dõi công việc hằng ngày trên Cloudflare Workers + D1",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "db:migrate:local": "wrangler d1 migrations apply daily-notes-db --local",
-    "db:migrate:remote": "wrangler d1 migrations apply daily-notes-db --remote"
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote"
   },
   "devDependencies": {
     "wrangler": "^3.99.0"
