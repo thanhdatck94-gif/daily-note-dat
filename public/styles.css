@@ -1195,6 +1195,10 @@ textarea:focus {
   margin-top: 16px;
 }
 
+.mobile-calendar-day {
+  display: none;
+}
+
 /* Empty States */
 .empty-state,
 .empty-state-sm {
@@ -1519,6 +1523,19 @@ textarea:focus {
 
   .calendar-card {
     padding: 10px 6px;
+  }
+
+  .mobile-calendar-day {
+    display: block;
+    margin-top: var(--workspace-gap);
+  }
+
+  .mobile-calendar-day #closeCalendarDayBtn {
+    display: none;
+  }
+
+  .mobile-calendar-day #selectedDayTitle {
+    scroll-margin-top: 72px;
   }
 
   .calendar-grid,

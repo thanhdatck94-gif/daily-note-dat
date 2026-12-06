@@ -1643,6 +1643,18 @@ function bindEvents() {
   });
 
   const calendarDayDialog = document.getElementById('calendarDayDialog');
+  const calendarDayDetails = document.getElementById('calendarDayDetails');
+  const mobileCalendarDay = document.getElementById('mobileCalendarDay');
+  const placeCalendarDayDetails = () => {
+    if (mobileLayout.matches) {
+      calendarDayDialog.close();
+      mobileCalendarDay.append(calendarDayDetails);
+    } else {
+      calendarDayDialog.append(calendarDayDetails);
+    }
+  };
+  placeCalendarDayDetails();
+  mobileLayout.addEventListener('change', placeCalendarDayDetails);
   document.getElementById('closeCalendarDayBtn').addEventListener('click', () => calendarDayDialog.close());
   calendarDayDialog.addEventListener('click', (event) => {
     if (event.target === calendarDayDialog) calendarDayDialog.close();
@@ -1661,6 +1673,10 @@ function bindEvents() {
       state.calendarMonth = state.selectedDate.slice(0, 7);
     }
     renderCalendar();
+    if (mobileLayout.matches) {
+      document.getElementById('selectedDayTitle').focus();
+      return;
+    }
     document.querySelector('.calendar-cell.is-selected')?.focus({ preventScroll: true });
     calendarDayDialog.showModal();
   });
