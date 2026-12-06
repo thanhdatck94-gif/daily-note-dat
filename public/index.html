@@ -405,42 +405,28 @@
           </div>
         </div>
 
-        <div class="calendar-workspace">
-          <div class="card calendar-card">
-            <div class="calendar-title-bar">
-              <h3 id="calendarMonthTitle">Tháng -- / ----</h3>
-              <div class="calendar-legend">
-                <span class="legend-item"><span class="dot dot-red"></span> <span class="priority-text">Ưu tiên</span></span>
-                <span class="legend-item"><span class="dot dot-blue"></span> Công việc</span>
-                <span class="legend-item"><span class="dot dot-amber"></span> Sinh nhật/Hiếu hỉ</span>
-                <span class="legend-item"><span class="dot dot-green"></span> Xong</span>
-              </div>
+        <div class="card calendar-card">
+          <div class="calendar-title-bar">
+            <h3 id="calendarMonthTitle">Tháng -- / ----</h3>
+            <div class="calendar-legend">
+              <span class="legend-item"><span class="dot dot-red"></span> <span class="priority-text">Ưu tiên</span></span>
+              <span class="legend-item"><span class="dot dot-blue"></span> Công việc</span>
+              <span class="legend-item"><span class="dot dot-amber"></span> Sinh nhật/Hiếu hỉ</span>
+              <span class="legend-item"><span class="dot dot-green"></span> Xong</span>
             </div>
-
-            <div class="calendar-weekdays">
-              <div>Thứ 2</div>
-              <div>Thứ 3</div>
-              <div>Thứ 4</div>
-              <div>Thứ 5</div>
-              <div>Thứ 6</div>
-              <div>Thứ 7</div>
-              <div>CN</div>
-            </div>
-
-            <div id="calendarGrid" class="calendar-grid"></div>
           </div>
 
-          <aside class="card day-detail-card">
-            <div class="card-header-row">
-              <div>
-                <h3 id="selectedDayTitle">Chọn một ngày trên lịch</h3>
-              </div>
-              <button type="button" id="addOnSelectedDayBtn" class="btn btn-primary btn-sm">+ Thêm việc</button>
-            </div>
-            <div id="selectedDayList" class="day-detail-list">
-              <div class="empty-state-sm">Bấm vào một ô ngày trên lịch để xem chi tiết.</div>
-            </div>
-          </aside>
+          <div class="calendar-weekdays">
+            <div>Thứ 2</div>
+            <div>Thứ 3</div>
+            <div>Thứ 4</div>
+            <div>Thứ 5</div>
+            <div>Thứ 6</div>
+            <div>Thứ 7</div>
+            <div>CN</div>
+          </div>
+
+          <div id="calendarGrid" class="calendar-grid"></div>
         </div>
       </section>
 
@@ -770,6 +756,19 @@
       </section>
     </main>
   </div>
+
+  <dialog id="calendarDayDialog" class="modal" aria-labelledby="selectedDayTitle">
+    <div class="card">
+      <div class="modal-header">
+        <h3 id="selectedDayTitle">Chi tiết ngày</h3>
+        <button type="button" id="closeCalendarDayBtn" class="icon-btn" aria-label="Đóng chi tiết ngày" autofocus>✕</button>
+      </div>
+      <div id="selectedDayList" class="day-detail-list"></div>
+      <div class="modal-footer calendar-day-actions">
+        <button type="button" id="addOnSelectedDayBtn" class="btn btn-primary">Thêm việc</button>
+      </div>
+    </div>
+  </dialog>
 
   <!-- Edit Task Modal -->
   <dialog id="editModal" class="modal" aria-labelledby="editModalTitle">

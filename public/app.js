@@ -893,8 +893,9 @@ function renderCalendar() {
     }
 
     const totalItems = dayTasks.length + dayLifeEvents.length;
-    const visiblePills = combinedPills.slice(0, 3).join('');
-    const extraCount = combinedPills.length - 3;
+    const previewLimit = 5;
+    const visiblePills = combinedPills.slice(0, previewLimit).join('');
+    const extraCount = combinedPills.length - previewLimit;
 
     const markers = [
       dayTasks.some((task) => task.is_priority && !task.is_completed) && 'red',
@@ -911,7 +912,7 @@ function renderCalendar() {
     }"
         data-date="${dateStr}"
         aria-label="${formatDateVN(dateStr)}, ${totalItems} mục"
-        aria-pressed="${isSelected}"
+        aria-haspopup="dialog"
         ${isToday ? 'aria-current="date"' : ''}
       >
         <div class="cell-header">
@@ -1641,6 +1642,17 @@ function bindEvents() {
     renderCalendar();
   });
 
+  const calendarDayDialog = document.getElementById('calendarDayDialog');
+  document.getElementById('closeCalendarDayBtn').addEventListener('click', () => calendarDayDialog.close());
+  calendarDayDialog.addEventListener('click', (event) => {
+    if (event.target === calendarDayDialog) calendarDayDialog.close();
+  });
+  calendarDayDialog.addEventListener('close', () => {
+    if (state.activeTab === 'calendar') {
+      document.querySelector('.calendar-cell.is-selected')?.focus({ preventScroll: true });
+    }
+  });
+
   document.getElementById('calendarGrid').addEventListener('click', (e) => {
     const cell = e.target.closest('.calendar-cell');
     if (!cell) return;
@@ -1650,9 +1662,11 @@ function bindEvents() {
     }
     renderCalendar();
     document.querySelector('.calendar-cell.is-selected')?.focus({ preventScroll: true });
+    calendarDayDialog.showModal();
   });
 
   document.getElementById('addOnSelectedDayBtn').addEventListener('click', () => {
+    calendarDayDialog.close();
     document.getElementById('entryDate').value = state.selectedDate;
     switchTab('entry', false);
     setFormOpen('taskEntryForm', true);
