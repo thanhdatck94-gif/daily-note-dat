@@ -618,79 +618,22 @@ function computeUrgentItems() {
 function renderSmartReminderSystem() {
   const { overdue, dueTodayOrTomorrow, upcomingLife } = computeUrgentItems();
   const urgentCount = overdue.length + dueTodayOrTomorrow.length + upcomingLife.length;
-
-  document.title =
-    urgentCount > 0
-      ? `(${urgentCount}!) Daily Note — Nhắc Việc Thông Minh`
-      : 'Daily Note — Trợ Lý Ghi Chú & Nhắc Việc Thông Minh';
-
-  const rescheduleBtn = document.getElementById('rescheduleOverdueBtn');
-  rescheduleBtn.classList.toggle('hidden', overdue.length === 0);
-
-  const banner = document.getElementById('smartReminderBanner');
-  if (urgentCount === 0) {
-    banner.classList.add('hidden');
-    banner.innerHTML = '';
-    return;
+  document.title = urgentCount ? '(' + urgentCount + ') Daily Note Pro' : 'Daily Note Pro';
+  for (const id of ['rescheduleOverdueBtn', 'todayRescheduleBtn']) {
+    document.getElementById(id).classList.toggle('hidden', overdue.length === 0);
   }
-
-  const parts = [];
-  if (overdue.length > 0) {
-    parts.push(
-      `<button type="button" class="banner-chip chip-danger" data-goto-tab="list">⚠️ ${overdue.length} việc quá hạn</button>`
-    );
-  }
-  if (dueTodayOrTomorrow.length > 0) {
-    parts.push(
-      `<button type="button" class="banner-chip chip-amber" data-goto-tab="list">🔥 ${dueTodayOrTomorrow.length} việc hôm nay / ngày mai</button>`
-    );
-  }
-  if (upcomingLife.length > 0) {
-    const first = upcomingLife[0];
-    const whenText = first.daysLeft === 0 ? 'HÔM NAY' : `còn ${first.daysLeft} ngày`;
-    parts.push(
-      `<button type="button" class="banner-chip chip-pink" data-goto-tab="life-events">🎂 ${escapeHtml(
-        first.ev.person_name
-      )} (${whenText})${upcomingLife.length > 1 ? ` +${upcomingLife.length - 1} dịp` : ''}</button>`
-    );
-  }
-
-  banner.innerHTML = `
-    <div class="smart-banner-left">
-      <strong>🔔 Nhắc nhở chống quên:</strong>
-      <div class="banner-chips">${parts.join('')}</div>
-    </div>
-    ${
-      overdue.length > 0
-        ? '<button type="button" class="btn btn-sm btn-outline" id="bannerRescheduleBtn">Dời việc quá hạn → Hôm nay</button>'
-        : ''
-    }
-  `;
-  banner.classList.remove('hidden');
-
-  const bannerBtn = document.getElementById('bannerRescheduleBtn');
-  if (bannerBtn) {
-    bannerBtn.addEventListener('click', handleRescheduleOverdue);
-  }
-  banner.querySelectorAll('[data-goto-tab]').forEach((el) => {
-    el.addEventListener('click', () => switchTab(el.dataset.gotoTab));
-  });
 }
 
 function renderSidebarStats() {
   const todayStr = toLocalDateStr(new Date());
   const currentMonth = toLocalMonthStr(new Date());
 
-  document.getElementById('sidebarTodayDate').textContent = formatDateVN(todayStr);
-
-  const todayTasks = state.allTasks.filter(
-    (t) => t.task_date === todayStr || t.deadline_date === todayStr
-  );
-  const todayPending = todayTasks.filter((t) => !t.is_completed).length;
-  document.getElementById('sidebarTodaySummary').textContent =
-    todayTasks.length === 0
-      ? 'Chưa có đầu mục hôm nay'
-      : `${todayPending} chưa xong / ${todayTasks.length} đầu mục`;
+  document.getElementById('todayDate').textContent = new Intl.DateTimeFormat('vi-VN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date());
 
   const totalPending = state.allTasks.filter((t) => !t.is_completed).length;
   const monthPriorityPending = state.allTasks.filter(
@@ -701,12 +644,15 @@ function renderSidebarStats() {
     return d >= 0 && d <= 7;
   }).length;
 
-  document.getElementById('navPendingCount').textContent = String(totalPending);
-  document.getElementById('navPriorityCount').textContent = String(monthPriorityPending);
-  document.getElementById('navSupplierCount').textContent = String(state.suppliers.length);
-  document.getElementById('navBookmarkCount').textContent = String(state.bookmarks.length);
-  document.getElementById('navUpcomingLifeCount').textContent = String(upcomingLife);
-  document.getElementById('navVaultCount').textContent = String(state.vaultItems.length);
+  for (const [id, count] of [
+    ['navPendingCount', totalPending],
+    ['navPriorityCount', monthPriorityPending],
+    ['navUpcomingLifeCount', upcomingLife],
+  ]) {
+    const badge = document.getElementById(id);
+    badge.textContent = String(count);
+    badge.hidden = count === 0;
+  }
 }
 
 // ---------- Task Card Renderer ----------
@@ -737,7 +683,7 @@ function buildTaskCardHtml(task, { compact = false } = {}) {
         data-action="toggle"
         data-id="${task.id}"
         ${task.is_completed ? 'checked' : ''}
-        title="${task.is_completed ? 'Chuyển lại Cần làm' : 'Đánh dấu hoàn thành'}"
+        aria-label="${task.is_completed ? 'Chuyển lại cần làm' : 'Đánh dấu hoàn thành'}: ${escapeHtml(task.title)}"
       />
       <div class="task-body">
         <div class="task-top">
@@ -805,7 +751,7 @@ function renderMustNotForgetList() {
 
   if (sortedTop.length === 0 && !lifeHtml) {
     container.innerHTML =
-      '<div class="empty-state-sm">Tuyệt vời! Hôm nay chưa có việc quá hạn hay sự kiện gấp.</div>';
+      '<div class="empty-state-sm">Chưa có việc cần chú ý. Bạn có thể thêm việc ở trên.</div>';
     return;
   }
 
@@ -842,15 +788,17 @@ function renderTrackingKanban() {
 
   document.getElementById('pendingColumnCount').textContent = String(pending.length);
   document.getElementById('completedColumnCount').textContent = String(completed.length);
+  document.getElementById('pendingSwitchCount').textContent = String(pending.length);
+  document.getElementById('completedSwitchCount').textContent = String(completed.length);
 
   pendingCol.innerHTML =
     pending.length === 0
-      ? '<div class="empty-state">Không còn công việc nào đang chờ trong bộ lọc này! 🎉</div>'
+      ? '<div class="empty-state">Không có công việc cần làm trong bộ lọc này.</div>'
       : pending.map((t) => buildTaskCardHtml(t)).join('');
 
   completedCol.innerHTML =
     completed.length === 0
-      ? '<div class="empty-state-sm">Tick vào công việc ở cột bên trái để chuyển sang đây.</div>'
+      ? '<div class="empty-state-sm">Chưa có công việc đã xong trong bộ lọc này.</div>'
       : completed.map((t) => buildTaskCardHtml(t)).join('');
 }
 
@@ -948,6 +896,13 @@ function renderCalendar() {
     const visiblePills = combinedPills.slice(0, 3).join('');
     const extraCount = combinedPills.length - 3;
 
+    const markers = [
+      dayTasks.some((task) => task.is_priority && !task.is_completed) && 'red',
+      dayTasks.some((task) => !task.is_priority && !task.is_completed) && 'blue',
+      dayLifeEvents.length && 'amber',
+      dayTasks.some((task) => task.is_completed) && 'green',
+    ].filter(Boolean).map((color) => '<span class="dot dot-' + color + '"></span>').join('');
+
     cells.push(`
       <button
         type="button"
@@ -955,11 +910,15 @@ function renderCalendar() {
       isSelected ? 'is-selected' : ''
     }"
         data-date="${dateStr}"
+        aria-label="${formatDateVN(dateStr)}, ${totalItems} mục"
+        aria-pressed="${isSelected}"
+        ${isToday ? 'aria-current="date"' : ''}
       >
         <div class="cell-header">
           <span class="cell-day-num">${cellDate.getDate()}</span>
           ${totalItems > 0 ? `<span class="cell-count">${totalItems} mục</span>` : ''}
         </div>
+        <span class="cell-markers" aria-hidden="true">${markers}</span>
         <div class="cell-items">
           ${visiblePills}
           ${extraCount > 0 ? `<div class="cell-more">+${extraCount} mục khác</div>` : ''}
@@ -1178,6 +1137,7 @@ function renderVault() {
     lockScreen.classList.remove('hidden');
     workspace.classList.add('hidden');
     headerActions.classList.add('hidden');
+    document.getElementById('vaultItemsList').replaceChildren();
 
     if (!state.vaultMeta.has_pin) {
       lockTitle.textContent = 'Thiết lập Mã PIN bảo vệ Kho Mật Khẩu';
@@ -1207,7 +1167,12 @@ function renderVault() {
   renderVaultItems();
 }
 
+let vaultRenderVersion = 0;
+
 async function renderVaultItems() {
+  const version = ++vaultRenderVersion;
+  const pin = state.unlockedPin;
+  if (!pin) return;
   const container = document.getElementById('vaultItemsList');
   const q = document.getElementById('vaultSearch').value.trim().toLowerCase();
 
@@ -1225,9 +1190,9 @@ async function renderVaultItems() {
     filtered.map(async (item) => {
       const isRevealed = state.revealedVaultIds.has(item.id);
       let displayPwd = '••••••••••••';
-      if (isRevealed && state.unlockedPin) {
+      if (isRevealed) {
         try {
-          displayPwd = await decryptSecret(item.password_enc, state.unlockedPin);
+          displayPwd = await decryptSecret(item.password_enc, pin);
         } catch {
           displayPwd = '[Lỗi giải mã — sai PIN]';
         }
@@ -1277,7 +1242,9 @@ async function renderVaultItems() {
     })
   );
 
-  container.innerHTML = cards.join('');
+  if (version === vaultRenderVersion && state.unlockedPin === pin) {
+    container.innerHTML = cards.join('');
+  }
 }
 
 // ---------- Browser Notifications Engine ----------
@@ -1320,16 +1287,52 @@ async function enableBrowserNotifications() {
 }
 
 // ---------- Navigation & CSV Export ----------
-function switchTab(tabName) {
+const mobileLayout = window.matchMedia('(max-width: 820px)');
+
+function setMenuOpen(open) {
+  const sidebar = document.getElementById('sidebar');
+  const trigger = document.getElementById('mobileMenuBtn');
+  sidebar.classList.toggle('open', open);
+  sidebar.inert = mobileLayout.matches && !open;
+  document.getElementById('sidebarOverlay').classList.toggle('open', open);
+  document.getElementById('mainContent').inert = open;
+  trigger.setAttribute('aria-expanded', String(open));
+  trigger.setAttribute('aria-label', open ? 'Đóng menu' : 'Mở menu');
+}
+
+function closeMenu() {
+  setMenuOpen(false);
+  document.getElementById('mobileMenuBtn').focus();
+}
+
+function setFormOpen(id, open, moveFocus = true) {
+  const form = document.getElementById(id);
+  const trigger = document.querySelector('[data-form-toggle="' + id + '"]');
+  form.classList.toggle('hidden', !open);
+  trigger.setAttribute('aria-expanded', String(open));
+  if (!moveFocus) return;
+  const target = open ? form.querySelector('input:not([type="hidden"]), textarea') : trigger;
+  target.focus();
+}
+
+function switchTab(tabName, moveFocus = true) {
+  const activePanel = document.getElementById('tab-' + tabName);
+  if (!activePanel) return;
   state.activeTab = tabName;
   document.querySelectorAll('.nav-item').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.tab === tabName);
+    const active = btn.dataset.tab === tabName;
+    btn.classList.toggle('active', active);
+    if (active) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
   });
   document.querySelectorAll('.tab-panel').forEach((panel) => {
-    panel.classList.toggle('active', panel.id === `tab-${tabName}`);
+    panel.classList.toggle('active', panel === activePanel);
   });
-  document.getElementById('sidebar').classList.remove('open');
-  document.getElementById('sidebarOverlay').classList.remove('open');
+  setMenuOpen(false);
+  const heading = activePanel.querySelector('h2');
+  document.querySelector('.mobile-title').textContent = heading.textContent;
+  window.scrollTo(0, 0);
+  if (moveFocus) heading.focus({ preventScroll: true });
 }
 
 function exportMonthCsv() {
@@ -1391,11 +1394,12 @@ function openEditModal(taskId) {
   document.getElementById('editDescription').value = task.description || '';
   document.getElementById('editPriority').checked = Boolean(task.is_priority);
   document.getElementById('editCompleted').checked = Boolean(task.is_completed);
-  document.getElementById('editModal').classList.remove('hidden');
+  document.getElementById('editModal').showModal();
+  document.getElementById('editTitle').focus();
 }
 
 function closeEditModal() {
-  document.getElementById('editModal').classList.add('hidden');
+  document.getElementById('editModal').close();
 }
 
 async function handleTaskAction(e) {
@@ -1444,17 +1448,66 @@ function bindEvents() {
   document.querySelectorAll('[data-goto-tab]').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.gotoTab));
   });
-  document.getElementById('mobileMenuBtn').addEventListener('click', () => {
-    document.getElementById('sidebar').classList.add('open');
-    document.getElementById('sidebarOverlay').classList.add('open');
+  const sidebar = document.getElementById('sidebar');
+  const menuTrigger = document.getElementById('mobileMenuBtn');
+  menuTrigger.addEventListener('click', () => {
+    if (sidebar.classList.contains('open')) {
+      closeMenu();
+      return;
+    }
+    setMenuOpen(true);
+    sidebar.querySelector('[aria-current="page"]').focus();
   });
-  document.getElementById('sidebarOverlay').addEventListener('click', () => {
-    document.getElementById('sidebar').classList.remove('open');
-    document.getElementById('sidebarOverlay').classList.remove('open');
+  document.getElementById('sidebarOverlay').addEventListener('click', closeMenu);
+  document.getElementById('closeMobileMenuBtn').addEventListener('click', closeMenu);
+  mobileLayout.addEventListener('change', () => {
+    const focusWasInSidebar = sidebar.contains(document.activeElement);
+    const focusWasOnTrigger = document.activeElement === menuTrigger;
+    setMenuOpen(false);
+    if (mobileLayout.matches && focusWasInSidebar) menuTrigger.focus();
+    if (!mobileLayout.matches && focusWasOnTrigger) sidebar.querySelector('[aria-current="page"]').focus();
+  });
+  setMenuOpen(false);
+  document.addEventListener('keydown', (event) => {
+    if (!sidebar.classList.contains('open')) return;
+    if (event.key === 'Escape') closeMenu();
+    if (event.key !== 'Tab') return;
+    const buttons = [...sidebar.querySelectorAll('button:not([disabled])')];
+    const first = buttons[0];
+    const last = buttons.at(-1);
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
+  document.querySelectorAll('[data-form-toggle]').forEach((button) => {
+    button.addEventListener('click', () => {
+      setFormOpen(button.dataset.formToggle, button.getAttribute('aria-expanded') === 'false');
+    });
+  });
+  document.querySelectorAll('[data-form-close]').forEach((button) => {
+    button.addEventListener('click', () => setFormOpen(button.dataset.formClose, false));
+  });
+  document.querySelector('[data-entry-open]').addEventListener('click', () => {
+    switchTab('entry', false);
+    setFormOpen('taskEntryForm', true);
+  });
+  document.querySelectorAll('[data-board-view]').forEach((button) => {
+    button.addEventListener('click', () => {
+      document.querySelector('.kanban-board').dataset.view = button.dataset.boardView;
+      document.querySelectorAll('[data-board-view]').forEach((option) => {
+        option.setAttribute('aria-pressed', String(option === button));
+      });
+    });
   });
 
   document.getElementById('enableNotifyBtn').addEventListener('click', enableBrowserNotifications);
   document.getElementById('rescheduleOverdueBtn').addEventListener('click', handleRescheduleOverdue);
+  document.getElementById('todayRescheduleBtn').addEventListener('click', handleRescheduleOverdue);
   document.getElementById('exportCsvBtn').addEventListener('click', exportMonthCsv);
 
   // Quick-add 1-line smart input
@@ -1531,8 +1584,9 @@ function bindEvents() {
       state.selectedDate = payload.task_date;
       state.overviewMonth = payload.task_date.slice(0, 7);
       state.calendarMonth = payload.task_date.slice(0, 7);
+      setFormOpen('taskEntryForm', false);
       await refreshAll();
-      showToast('Đã lưu vào bảng theo dõi!', 'success');
+      showToast('Đã lưu đầu mục.', 'success');
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
@@ -1541,8 +1595,8 @@ function bindEvents() {
   });
 
   // Kanban filters
-  ['listSearch', 'listDateFilter', 'listCategoryFilter', 'listPriorityOnly'].forEach((id) => {
-    document.getElementById(id).addEventListener('input', renderTrackingKanban);
+  document.getElementById('listSearch').addEventListener('input', renderTrackingKanban);
+  ['listDateFilter', 'listCategoryFilter', 'listPriorityOnly'].forEach((id) => {
     document.getElementById(id).addEventListener('change', renderTrackingKanban);
   });
   document.getElementById('clearDateFilterBtn').addEventListener('click', () => {
@@ -1595,12 +1649,13 @@ function bindEvents() {
       state.calendarMonth = state.selectedDate.slice(0, 7);
     }
     renderCalendar();
+    document.querySelector('.calendar-cell.is-selected')?.focus({ preventScroll: true });
   });
 
   document.getElementById('addOnSelectedDayBtn').addEventListener('click', () => {
     document.getElementById('entryDate').value = state.selectedDate;
-    switchTab('entry');
-    document.getElementById('entryTitle').focus();
+    switchTab('entry', false);
+    setFormOpen('taskEntryForm', true);
   });
 
   // Delegated task actions
@@ -1627,7 +1682,9 @@ function bindEvents() {
   // Edit task modal
   document.getElementById('closeEditModalBtn').addEventListener('click', closeEditModal);
   document.getElementById('cancelEditBtn').addEventListener('click', closeEditModal);
-  document.getElementById('editModalBackdrop').addEventListener('click', closeEditModal);
+  document.getElementById('editModal').addEventListener('click', (event) => {
+    if (event.target === event.currentTarget) closeEditModal();
+  });
   document.getElementById('editTaskForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const id = Number(document.getElementById('editTaskId').value);
@@ -1697,6 +1754,7 @@ function bindEvents() {
       document.getElementById('supplierFav').checked = s.is_favorite;
       document.getElementById('supplierFormTitle').textContent = 'Chỉnh sửa nhà cung cấp';
       document.getElementById('supplierCancelEditBtn').classList.remove('hidden');
+      setFormOpen('supplierForm', true);
     } else if (delBtn) {
       if (!confirm('Xóa nhà cung cấp này?')) return;
       await deleteModuleItem('/api/suppliers', LOCAL_KEYS.suppliers, delBtn.dataset.supDel);
@@ -1748,6 +1806,7 @@ function bindEvents() {
       document.getElementById('bookmarkFav').checked = b.is_favorite;
       document.getElementById('bookmarkFormTitle').textContent = 'Chỉnh sửa liên kết';
       document.getElementById('bookmarkCancelEditBtn').classList.remove('hidden');
+      setFormOpen('bookmarkForm', true);
     } else if (delBtn) {
       if (!confirm('Xóa liên kết này?')) return;
       await deleteModuleItem('/api/bookmarks', LOCAL_KEYS.bookmarks, delBtn.dataset.bmDel);
@@ -1820,6 +1879,7 @@ function bindEvents() {
       document.getElementById('lifeRecurYearly').checked = ev.recur_yearly;
       document.getElementById('lifeEventFormTitle').textContent = 'Chỉnh sửa dịp quan trọng';
       document.getElementById('lifeCancelEditBtn').classList.remove('hidden');
+      setFormOpen('lifeEventForm', true);
     } else if (delBtn) {
       if (!confirm('Xóa sự kiện này?')) return;
       await deleteModuleItem('/api/life-events', LOCAL_KEYS.lifeEvents, delBtn.dataset.lifeDel);
@@ -1869,7 +1929,9 @@ function bindEvents() {
   document.getElementById('vaultLockBtn').addEventListener('click', () => {
     state.unlockedPin = null;
     state.revealedVaultIds.clear();
+    resetVaultForm();
     renderVault();
+    document.getElementById('vaultPinInput').focus();
   });
 
   document.getElementById('vaultChangePinBtn').addEventListener('click', async () => {
@@ -1992,6 +2054,7 @@ function bindEvents() {
       document.getElementById('vaultNotes').value = item.notes;
       document.getElementById('vaultFormTitle').textContent = 'Chỉnh sửa tài khoản';
       document.getElementById('vaultCancelEditBtn').classList.remove('hidden');
+      setFormOpen('vaultItemForm', true);
     } else if (delBtn) {
       if (!confirm('Xóa tài khoản này khỏi Kho mật khẩu?')) return;
       await deleteModuleItem('/api/vault', LOCAL_KEYS.vault, delBtn.dataset.vaultDel);
@@ -2006,6 +2069,7 @@ function resetSupplierForm() {
   document.getElementById('supplierEditId').value = '';
   document.getElementById('supplierFormTitle').textContent = 'Thêm nhà cung cấp mới';
   document.getElementById('supplierCancelEditBtn').classList.add('hidden');
+  setFormOpen('supplierForm', false, document.getElementById('supplierForm').contains(document.activeElement));
 }
 
 function resetBookmarkForm() {
@@ -2013,6 +2077,7 @@ function resetBookmarkForm() {
   document.getElementById('bookmarkEditId').value = '';
   document.getElementById('bookmarkFormTitle').textContent = 'Lưu liên kết mới';
   document.getElementById('bookmarkCancelEditBtn').classList.add('hidden');
+  setFormOpen('bookmarkForm', false, document.getElementById('bookmarkForm').contains(document.activeElement));
 }
 
 function resetLifeForm() {
@@ -2022,6 +2087,7 @@ function resetLifeForm() {
   document.getElementById('lifeRecurYearly').checked = true;
   document.getElementById('lifeEventFormTitle').textContent = 'Thêm dịp quan trọng';
   document.getElementById('lifeCancelEditBtn').classList.add('hidden');
+  setFormOpen('lifeEventForm', false, document.getElementById('lifeEventForm').contains(document.activeElement));
 }
 
 function resetVaultForm() {
@@ -2031,6 +2097,7 @@ function resetVaultForm() {
   document.getElementById('toggleFormPwdBtn').textContent = 'Hiện';
   document.getElementById('vaultFormTitle').textContent = 'Lưu tài khoản ứng dụng mới';
   document.getElementById('vaultCancelEditBtn').classList.add('hidden');
+  setFormOpen('vaultItemForm', false, document.getElementById('vaultItemForm').contains(document.activeElement));
 }
 
 // ---------- Init ----------
