@@ -29,3 +29,5 @@ The repository has no automated test suite or coverage target. Use `node --check
 ## Commits and Pull Requests
 
 Use concise, imperative commit subjects like `Auto-initialize D1 tasks table on first request`. In pull requests, summarize the change and list the checks you ran. Link related issues when available, flag migration or deployment steps, and include screenshots for visible UI changes.
+
+After verifying a requested change, commit the files related to that task and push the current branch to its upstream on `origin`. Report the commit hash and whether the push succeeded.

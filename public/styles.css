@@ -19,6 +19,8 @@
   --pink-soft: #fdf2f8;
   --pink: #be185d;
   --sidebar-w: 232px;
+  --workspace-gutter: clamp(20px, 2.5vw, 40px);
+  --workspace-gap: 18px;
   --radius: 12px;
   --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
   --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.14);
@@ -235,10 +237,9 @@ body {
 
 /* Main Content */
 .main-content {
-  flex: 1;
+  flex: 1 1 0;
   min-width: 0;
-  padding: 32px clamp(16px, 3vw, 48px);
-  max-width: 1460px;
+  padding: 32px var(--workspace-gutter);
 }
 
 .tab-panel {
@@ -348,18 +349,11 @@ body {
 }
 
 /* Forms */
-.entry-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
-}
-
+.entry-layout,
 .module-split {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
+  gap: var(--workspace-gap);
 }
 
 .form-group {
@@ -880,8 +874,6 @@ textarea:focus {
 
 /* Vault */
 .vault-lock-card {
-  max-width: 480px;
-  margin: 20px auto;
   text-align: center;
   padding: 32px 28px;
 }
@@ -898,6 +890,8 @@ textarea:focus {
 }
 
 .vault-unlock-form {
+  max-width: 30rem;
+  margin-inline: auto;
   text-align: left;
 }
 
@@ -1017,14 +1011,14 @@ textarea:focus {
 .overview-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
+  gap: var(--workspace-gap);
   align-items: start;
 }
 
 .calendar-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1.85fr) minmax(300px, 1fr);
-  gap: 18px;
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  gap: var(--workspace-gap);
   align-items: start;
 }
 
@@ -1336,10 +1330,6 @@ textarea:focus {
     background: rgba(15, 23, 42, 0.4);
   }
 
-  .main-content {
-    padding: 16px 14px;
-  }
-
   .stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1382,10 +1372,6 @@ textarea:focus {
   row-gap: 12px;
 }
 
-#tab-entry {
-  max-width: 64rem;
-}
-
 .page-header h2:focus {
   outline: none;
 }
@@ -1406,7 +1392,6 @@ textarea:focus {
 }
 
 .disclosure-form {
-  max-width: 56rem;
   border-top: 3px solid var(--primary);
 }
 
@@ -1474,6 +1459,11 @@ textarea:focus {
 }
 
 @media (max-width: 820px) {
+  :root {
+    --workspace-gutter: 12px;
+    --workspace-gap: 14px;
+  }
+
   .mobile-header {
     padding: 6px 12px;
   }
@@ -1508,7 +1498,8 @@ textarea:focus {
   }
 
   .main-content {
-    padding: 20px 12px;
+    flex: 1 0 auto;
+    padding-block: 20px;
   }
 
   .card {
