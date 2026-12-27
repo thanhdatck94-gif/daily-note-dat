@@ -325,6 +325,14 @@ body {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
+  align-items: flex-end;
+}
+
+.quick-add-date {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .quick-add-input-wrap {

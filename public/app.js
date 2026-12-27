@@ -168,7 +168,7 @@ function lifeEventMatchesDate(ev, dateStr) {
 }
 
 // ---------- Smart Quick-Add Parser ----------
-function parseSmartQuickAdd(rawText) {
+function parseSmartQuickAdd(rawText, selectedDate) {
   const todayStr = toLocalDateStr(new Date());
   let text = rawText.trim();
   let isPriority = false;
@@ -233,7 +233,7 @@ function parseSmartQuickAdd(rawText) {
   return {
     title,
     category: 'task',
-    task_date: taskDate,
+    task_date: selectedDate || taskDate,
     deadline_date: deadlineDate,
     task_time: taskTime,
     recurrence,
@@ -1018,15 +1018,16 @@ function bindEvents() {
 
   // Quick-add 1-line smart input
   const quickInput = document.getElementById('quickAddInput');
+  const quickDate = document.getElementById('quickAddDate');
   const quickPreview = document.getElementById('quickAddPreview');
-  quickInput.addEventListener('input', () => {
+  const quickHint = quickPreview.innerHTML;
+  const updateQuickPreview = () => {
     const val = quickInput.value.trim();
     if (!val) {
-      quickPreview.innerHTML =
-        'Mẹo chống quên: gõ giờ (<code>14:30</code>), ngày (<code>hôm nay</code>, <code>ngày mai</code>, <code>dd/mm</code>), <code>deadline dd/mm</code>, và thêm <code>!</code> hoặc <code>ưu tiên</code> để tô đỏ đậm.';
+      quickPreview.innerHTML = quickHint;
       return;
     }
-    const p = parseSmartQuickAdd(val);
+    const p = parseSmartQuickAdd(val, quickDate.value);
     quickPreview.innerHTML = `Nhận diện: <strong class="${p.is_priority ? 'priority-text' : ''}">${escapeHtml(
       p.title || '(nhập tiêu đề)'
     )}</strong> • Ngày: <strong>${formatDateVN(p.task_date)}</strong>${
@@ -1034,21 +1035,23 @@ function bindEvents() {
     }${p.task_time ? ` • Giờ: <strong>${p.task_time}</strong>` : ''}${
       p.is_priority ? ' • <span class="priority-text">ƯU TIÊN</span>' : ''
     }${p.recurrence !== 'none' ? ` • 🔁 ${RECURRENCE_LABELS[p.recurrence]}` : ''}`;
-  });
+  };
+  quickInput.addEventListener('input', updateQuickPreview);
+  quickDate.addEventListener('input', updateQuickPreview);
 
   document.getElementById('quickAddForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const val = quickInput.value.trim();
     if (!val) return;
-    const parsed = parseSmartQuickAdd(val);
+    const parsed = parseSmartQuickAdd(val, quickDate.value);
     if (!parsed.title) {
       showToast('Vui lòng nhập nội dung công việc.', 'error');
       return;
     }
     try {
       await createTask(parsed);
-      quickInput.value = '';
-      quickInput.dispatchEvent(new Event('input'));
+      e.target.reset();
+      updateQuickPreview();
       await refreshAll();
       showToast('Đã thêm vào Công việc.', 'success');
     } catch (err) {
