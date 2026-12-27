@@ -198,34 +198,6 @@
 
         </div>
 
-        <div class="card filter-bar">
-          <div class="filter-group search-group">
-            <input
-              type="search"
-              id="listSearch"
-              placeholder="Tìm theo tiêu đề hoặc ghi chú..."
-              aria-label="Tìm kiếm công việc"
-            />
-          </div>
-          <div class="filter-group">
-            <input type="date" id="listDateFilter" aria-label="Lọc theo ngày" />
-            <button type="button" id="clearDateFilterBtn" class="btn btn-ghost btn-sm">Tất cả ngày</button>
-          </div>
-          <div class="filter-group">
-            <select id="listCategoryFilter" aria-label="Lọc theo loại">
-              <option value="all">Tất cả phân loại</option>
-              <option value="task">Công việc</option>
-              <option value="event">Sự kiện</option>
-              <option value="note">Ghi chú</option>
-            </select>
-            <label class="inline-check">
-              <input type="checkbox" id="listPriorityOnly" />
-              <span class="priority-text">Chỉ ưu tiên</span>
-            </label>
-            <label class="inline-check"><input type="checkbox" id="listUrgentOnly" /> Cần chú ý</label>
-          </div>
-        </div>
-
         <div id="pendingTasksColumn" class="card task-list">
           <div class="empty-state">Đang tải...</div>
         </div>

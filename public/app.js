@@ -454,14 +454,12 @@ function computeUrgentItems() {
     return eff === todayStr || eff === addDaysStr(todayStr, 1);
   });
 
-  const priorityPending = pending.filter((t) => t.is_priority);
-
   const upcomingLife = state.lifeEvents
     .map((ev) => ({ ev, ...getNextLifeEventInfo(ev, todayStr) }))
     .filter((x) => x.daysLeft >= 0 && x.daysLeft <= 7)
     .sort((a, b) => a.daysLeft - b.daysLeft);
 
-  return { overdue, dueTodayOrTomorrow, priorityPending, upcomingLife, todayStr };
+  return { overdue, dueTodayOrTomorrow, upcomingLife };
 }
 
 function renderSmartReminderSystem() {
@@ -550,30 +548,7 @@ function renderTaskLists() {
   const pendingCol = document.getElementById('pendingTasksColumn');
   const completedCol = document.getElementById('completedTasksColumn');
 
-  const search = document.getElementById('listSearch').value.trim().toLowerCase();
-  const dateFilter = document.getElementById('listDateFilter').value;
-  const categoryFilter = document.getElementById('listCategoryFilter').value;
-  const priorityOnly = document.getElementById('listPriorityOnly').checked;
-  const { overdue, dueTodayOrTomorrow, priorityPending } = computeUrgentItems();
-  const urgentIds = document.getElementById('listUrgentOnly').checked
-    ? new Set([...overdue, ...dueTodayOrTomorrow, ...priorityPending].map((task) => task.id))
-    : null;
-
-  const filtered = state.allTasks.filter((t) => {
-    if (t.is_completed) return false;
-    if (dateFilter && t.task_date !== dateFilter && t.deadline_date !== dateFilter) return false;
-    if (categoryFilter !== 'all' && t.category !== categoryFilter) return false;
-    if (priorityOnly && !t.is_priority) return false;
-    if (urgentIds && !urgentIds.has(t.id)) return false;
-    if (search) {
-      const hay = `${t.title} ${t.description}`.toLowerCase();
-      if (!hay.includes(search)) return false;
-    }
-    return true;
-  });
-
-  // Sort strictly: Priority first -> nearest date next
-  const pending = sortTasksSmart(filtered);
+  const pending = sortTasksSmart(state.allTasks.filter((task) => !task.is_completed));
   const completed = state.allTasks.filter((t) => t.is_completed).sort((a, b) =>
     (b.completed_at || b.updated_at || '').localeCompare(a.completed_at || a.updated_at || '')
   );
@@ -582,7 +557,7 @@ function renderTaskLists() {
 
   pendingCol.innerHTML =
     pending.length === 0
-      ? '<div class="empty-state">Không có công việc cần làm trong bộ lọc này.</div>'
+      ? '<div class="empty-state">Chưa có công việc cần làm.</div>'
       : pending.map((t) => buildTaskCardHtml(t)).join('');
 
   completedCol.innerHTML =
@@ -1100,16 +1075,6 @@ function bindEvents() {
     } finally {
       btn.disabled = false;
     }
-  });
-
-  // Pending task filters
-  document.getElementById('listSearch').addEventListener('input', renderTaskLists);
-  ['listDateFilter', 'listCategoryFilter', 'listPriorityOnly', 'listUrgentOnly'].forEach((id) => {
-    document.getElementById(id).addEventListener('change', renderTaskLists);
-  });
-  document.getElementById('clearDateFilterBtn').addEventListener('click', () => {
-    document.getElementById('listDateFilter').value = '';
-    renderTaskLists();
   });
 
   document.getElementById('calPrevMonth').addEventListener('click', () => {
