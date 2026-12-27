@@ -77,6 +77,10 @@
             <h2 tabindex="-1">Công việc</h2>
             <p id="todayDate"></p>
           </div>
+          <div class="header-actions">
+            <button type="button" id="rescheduleOverdueBtn" class="btn btn-outline btn-sm hidden">Dời việc quá hạn sang hôm nay</button>
+            <button type="button" class="btn btn-outline" data-task-page="completed">Việc đã xong <span id="completedTaskCount" class="badge badge-green">0</span></button>
+          </div>
         </div>
 
         <!-- Thêm nhanh -->
@@ -190,11 +194,6 @@
 
         </div>
 
-        <div class="page-header tracking-header">
-          <h3>Theo dõi công việc</h3>
-          <button type="button" id="rescheduleOverdueBtn" class="btn btn-outline btn-sm hidden">Dời việc quá hạn sang hôm nay</button>
-        </div>
-
         <div class="card filter-bar">
           <div class="filter-group search-group">
             <input
@@ -223,34 +222,18 @@
           </div>
         </div>
 
-        <div class="board-switch" role="group" aria-label="Trạng thái công việc">
-          <button type="button" class="btn btn-outline" data-board-view="pending" aria-controls="pendingColumn" aria-pressed="true">Cần làm <span id="pendingSwitchCount">0</span></button>
-          <button type="button" class="btn btn-outline" data-board-view="done" aria-controls="completedColumn" aria-pressed="false">Đã xong <span id="completedSwitchCount">0</span></button>
+        <div id="pendingTasksColumn" class="card task-list">
+          <div class="empty-state">Đang tải...</div>
         </div>
-        <div class="kanban-board" data-view="pending">
-          <div id="pendingColumn" class="card kanban-column">
-            <div class="kanban-header">
-              <div>
-                <h3>Cần làm</h3>
-              </div>
-              <span id="pendingColumnCount" class="badge badge-blue">0</span>
-            </div>
-            <div id="pendingTasksColumn" class="task-list">
-              <div class="empty-state">Đang tải...</div>
-            </div>
-          </div>
+      </section>
 
-          <div id="completedColumn" class="card kanban-column kanban-column-done">
-            <div class="kanban-header">
-              <div>
-                <h3>Đã xong</h3>
-              </div>
-              <span id="completedColumnCount" class="badge badge-green">0</span>
-            </div>
-            <div id="completedTasksColumn" class="task-list">
-              <div class="empty-state-sm">Chưa có công việc nào hoàn thành.</div>
-            </div>
-          </div>
+      <section id="tab-completed" class="tab-panel">
+        <div class="page-header">
+          <h2 tabindex="-1">Việc đã xong</h2>
+          <button type="button" class="btn btn-outline" data-task-page="entry">Về Công việc</button>
+        </div>
+        <div id="completedTasksColumn" class="card task-list">
+          <div class="empty-state-sm">Chưa có công việc nào hoàn thành.</div>
         </div>
       </section>
 

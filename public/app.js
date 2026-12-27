@@ -434,7 +434,7 @@ async function refreshAll() {
 function renderAll() {
   renderSmartReminderSystem();
   renderSidebarStats();
-  renderTrackingKanban();
+  renderTaskLists();
   renderCalendar();
   if (document.getElementById('monthOverviewDialog').open) renderMonthlyOverview();
 }
@@ -545,8 +545,8 @@ function buildTaskCardHtml(task) {
   `;
 }
 
-// ---------- TAB 2: KANBAN TRACKING BOARD ----------
-function renderTrackingKanban() {
+// ---------- Task Lists ----------
+function renderTaskLists() {
   const pendingCol = document.getElementById('pendingTasksColumn');
   const completedCol = document.getElementById('completedTasksColumn');
 
@@ -560,6 +560,7 @@ function renderTrackingKanban() {
     : null;
 
   const filtered = state.allTasks.filter((t) => {
+    if (t.is_completed) return false;
     if (dateFilter && t.task_date !== dateFilter && t.deadline_date !== dateFilter) return false;
     if (categoryFilter !== 'all' && t.category !== categoryFilter) return false;
     if (priorityOnly && !t.is_priority) return false;
@@ -572,15 +573,12 @@ function renderTrackingKanban() {
   });
 
   // Sort strictly: Priority first -> nearest date next
-  const pending = sortTasksSmart(filtered.filter((t) => !t.is_completed));
-  const completed = [...filtered.filter((t) => t.is_completed)].sort((a, b) =>
+  const pending = sortTasksSmart(filtered);
+  const completed = state.allTasks.filter((t) => t.is_completed).sort((a, b) =>
     (b.completed_at || b.updated_at || '').localeCompare(a.completed_at || a.updated_at || '')
   );
 
-  document.getElementById('pendingColumnCount').textContent = String(pending.length);
-  document.getElementById('completedColumnCount').textContent = String(completed.length);
-  document.getElementById('pendingSwitchCount').textContent = String(pending.length);
-  document.getElementById('completedSwitchCount').textContent = String(completed.length);
+  document.getElementById('completedTaskCount').textContent = String(completed.length);
 
   pendingCol.innerHTML =
     pending.length === 0
@@ -589,7 +587,7 @@ function renderTrackingKanban() {
 
   completedCol.innerHTML =
     completed.length === 0
-      ? '<div class="empty-state-sm">Chưa có công việc đã xong trong bộ lọc này.</div>'
+      ? '<div class="empty-state-sm">Chưa có công việc nào hoàn thành.</div>'
       : completed.map((t) => buildTaskCardHtml(t)).join('');
 }
 
@@ -844,7 +842,7 @@ function switchTab(tabName, moveFocus = true) {
   if (!activePanel) return;
   state.activeTab = tabName;
   document.querySelectorAll('.nav-item').forEach((btn) => {
-    const active = btn.dataset.tab === tabName;
+    const active = btn.dataset.tab === (tabName === 'completed' ? 'entry' : tabName);
     btn.classList.toggle('active', active);
     if (active) btn.setAttribute('aria-current', 'page');
     else btn.removeAttribute('aria-current');
@@ -941,7 +939,7 @@ async function handleTaskAction(e) {
         showToast('Đã chuyển sang Đã hoàn thành & tự tạo kỳ lặp tiếp theo!', 'success');
       } else {
         showToast(
-          isCompleted ? 'Đã chuyển sang cột Đã hoàn thành!' : 'Đã chuyển lại cột Cần làm.',
+          isCompleted ? 'Đã chuyển sang Việc đã xong.' : 'Đã chuyển lại Công việc.',
           'success'
         );
       }
@@ -1010,13 +1008,8 @@ function bindEvents() {
       setFormOpen(button.dataset.formToggle, button.getAttribute('aria-expanded') === 'false');
     });
   });
-  document.querySelectorAll('[data-board-view]').forEach((button) => {
-    button.addEventListener('click', () => {
-      document.querySelector('.kanban-board').dataset.view = button.dataset.boardView;
-      document.querySelectorAll('[data-board-view]').forEach((option) => {
-        option.setAttribute('aria-pressed', String(option === button));
-      });
-    });
+  document.querySelectorAll('[data-task-page]').forEach((button) => {
+    button.addEventListener('click', () => switchTab(button.dataset.taskPage));
   });
 
   document.getElementById('enableNotifyBtn').addEventListener('click', enableBrowserNotifications);
@@ -1057,7 +1050,7 @@ function bindEvents() {
       quickInput.value = '';
       quickInput.dispatchEvent(new Event('input'));
       await refreshAll();
-      showToast('Đã thêm nhanh vào cột Cần làm!', 'success');
+      showToast('Đã thêm vào Công việc.', 'success');
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -1106,14 +1099,14 @@ function bindEvents() {
     }
   });
 
-  // Kanban filters
-  document.getElementById('listSearch').addEventListener('input', renderTrackingKanban);
+  // Pending task filters
+  document.getElementById('listSearch').addEventListener('input', renderTaskLists);
   ['listDateFilter', 'listCategoryFilter', 'listPriorityOnly', 'listUrgentOnly'].forEach((id) => {
-    document.getElementById(id).addEventListener('change', renderTrackingKanban);
+    document.getElementById(id).addEventListener('change', renderTaskLists);
   });
   document.getElementById('clearDateFilterBtn').addEventListener('click', () => {
     document.getElementById('listDateFilter').value = '';
-    renderTrackingKanban();
+    renderTaskLists();
   });
 
   document.getElementById('calPrevMonth').addEventListener('click', () => {
