@@ -1195,6 +1195,40 @@ textarea:focus {
   margin-top: 16px;
 }
 
+.tracking-header {
+  margin-top: 20px;
+}
+
+.tracking-header h3,
+.month-overview-dialog h2,
+.month-category-chart h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.modal.month-overview-dialog {
+  width: min(900px, calc(100% - 24px));
+  overscroll-behavior-y: contain;
+}
+
+.month-overview-actions {
+  margin-bottom: 16px;
+}
+
+.month-category-chart {
+  margin-bottom: 18px;
+}
+
+.category-bar {
+  margin-top: 12px;
+}
+
+.category-bar > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
 .calendar-day-content {
   display: flex;
   flex-direction: column;

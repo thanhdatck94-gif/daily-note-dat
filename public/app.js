@@ -11,13 +11,6 @@ const RECURRENCE_LABELS = {
   monthly: 'Lặp hằng tháng',
 };
 
-const MEDIA_TYPE_LABELS = {
-  video: '🎬 Video',
-  web: '🌐 Web',
-  tool: '🛠️ Công cụ',
-  doc: '📄 Tài liệu',
-};
-
 const LIFE_EVENT_LABELS = {
   birthday: '🎂 Sinh nhật',
   wedding: '💐 Hiếu hỉ / Cưới',
@@ -25,36 +18,17 @@ const LIFE_EVENT_LABELS = {
   anniversary: '🎉 Kỷ niệm',
 };
 
-const VAULT_CATEGORY_LABELS = {
-  work: '💼 Công việc',
-  finance: '🏦 Ngân hàng',
-  social: '💬 Mạng xã hội',
-  shopping: '🛒 Mua sắm',
-  other: '📁 Khác',
-};
-
 const LOCAL_KEYS = {
   tasks: 'dn_tasks_v2',
-  suppliers: 'dn_suppliers_v2',
-  bookmarks: 'dn_bookmarks_v2',
   lifeEvents: 'dn_life_events_v2',
-  vault: 'dn_vault_v2',
-  vaultPin: 'dn_vault_pin_v2',
 };
 
 const state = {
   activeTab: 'entry',
   useLocalFallback: false,
   allTasks: [],
-  suppliers: [],
-  bookmarks: [],
   lifeEvents: [],
-  vaultItems: [],
-  vaultMeta: { has_pin: false, pin_hash: '', pin_hint: '' },
-  unlockedPin: null,
-  revealedVaultIds: new Set(),
   notifiedKeys: new Set(),
-  overviewMonth: toLocalMonthStr(new Date()),
   calendarMonth: toLocalMonthStr(new Date()),
   selectedDate: toLocalDateStr(new Date()),
 };
@@ -122,16 +96,6 @@ function showToast(message, type = 'default') {
   setTimeout(() => toast.remove(), 3400);
 }
 
-async function copyToClipboard(text, label = 'Đã sao chép!') {
-  try {
-    await navigator.clipboard.writeText(text);
-    showToast(label, 'success');
-  } catch {
-    showToast('Trình duyệt không cho phép sao chép tự động.', 'error');
-  }
-}
-
-// ---------- Sorting & Deadline Helpers ----------
 function effectiveTaskDate(task) {
   if (task.deadline_date && task.deadline_date < task.task_date) {
     return task.deadline_date;
@@ -296,74 +260,6 @@ function parseVietnameseDateToken(token, todayStr) {
   return todayStr;
 }
 
-// ---------- Web Crypto Helpers for Password Vault ----------
-function bytesToBase64(bytes) {
-  let bin = '';
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-  return btoa(bin);
-}
-
-function base64ToBytes(b64) {
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes;
-}
-
-async function sha256Hex(str) {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
-  return Array.from(new Uint8Array(buf))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
-
-async function deriveAesKey(pin, saltBytes) {
-  const baseKey = await crypto.subtle.importKey(
-    'raw',
-    new TextEncoder().encode(pin),
-    'PBKDF2',
-    false,
-    ['deriveKey']
-  );
-  return crypto.subtle.deriveKey(
-    { name: 'PBKDF2', salt: saltBytes, iterations: 100000, hash: 'SHA-256' },
-    baseKey,
-    { name: 'AES-GCM', length: 256 },
-    false,
-    ['encrypt', 'decrypt']
-  );
-}
-
-async function encryptSecret(plainText, pin) {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const key = await deriveAesKey(pin, salt);
-  const cipherBuf = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv },
-    key,
-    new TextEncoder().encode(plainText)
-  );
-  return `v1:${bytesToBase64(salt)}:${bytesToBase64(iv)}:${bytesToBase64(new Uint8Array(cipherBuf))}`;
-}
-
-async function decryptSecret(cipherText, pin) {
-  if (!cipherText || !cipherText.startsWith('v1:')) return cipherText || '';
-  const [, saltB64, ivB64, dataB64] = cipherText.split(':');
-  const key = await deriveAesKey(pin, base64ToBytes(saltB64));
-  const plainBuf = await crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv: base64ToBytes(ivB64) },
-    key,
-    base64ToBytes(dataB64)
-  );
-  return new TextDecoder().decode(plainBuf);
-}
-
-function generateStrongPassword(length = 14) {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*';
-  const arr = crypto.getRandomValues(new Uint32Array(length));
-  return Array.from(arr, (x) => chars[x % chars.length]).join('');
-}
-
 // ---------- Storage & API Layer ----------
 function loadLS(key, fallback = []) {
   try {
@@ -421,29 +317,16 @@ async function apiJson(url, options = {}) {
 async function fetchAllData() {
   if (state.useLocalFallback) {
     state.allTasks = sortTasksSmart(loadLS(LOCAL_KEYS.tasks));
-    state.suppliers = loadLS(LOCAL_KEYS.suppliers);
-    state.bookmarks = loadLS(LOCAL_KEYS.bookmarks);
     state.lifeEvents = loadLS(LOCAL_KEYS.lifeEvents);
-    state.vaultItems = loadLS(LOCAL_KEYS.vault);
-    state.vaultMeta = loadLS(LOCAL_KEYS.vaultPin, { has_pin: false, pin_hash: '', pin_hint: '' });
     return;
   }
 
-  const [tRes, sRes, bRes, lRes, pRes, vRes] = await Promise.all([
+  const [tasks, events] = await Promise.all([
     apiJson('/api/tasks', { cache: 'no-store' }),
-    apiJson('/api/suppliers', { cache: 'no-store' }),
-    apiJson('/api/bookmarks', { cache: 'no-store' }),
-    apiJson('/api/life-events', { cache: 'no-store' }),
-    apiJson('/api/vault/pin', { cache: 'no-store' }),
-    apiJson('/api/vault', { cache: 'no-store' }),
+    apiJson('/api/life-events', { cache: 'no-store' }).catch(() => null),
   ]);
-
-  state.allTasks = sortTasksSmart(tRes.tasks || []);
-  state.suppliers = sRes.suppliers || [];
-  state.bookmarks = bRes.bookmarks || [];
-  state.lifeEvents = lRes.life_events || [];
-  state.vaultMeta = pRes;
-  state.vaultItems = vRes.items || [];
+  state.allTasks = sortTasksSmart(tasks.tasks || []);
+  if (events) state.lifeEvents = events.life_events || [];
 }
 
 async function createTask(payload) {
@@ -538,35 +421,6 @@ async function rescheduleOverdueTasks() {
   });
 }
 
-// Generic Local/API CRUD for Suppliers, Bookmarks, LifeEvents
-async function saveModuleItem(endpoint, lsKey, editId, payload) {
-  if (state.useLocalFallback) {
-    const items = loadLS(lsKey);
-    if (editId) {
-      const idx = items.findIndex((x) => Number(x.id) === Number(editId));
-      if (idx !== -1) items[idx] = { ...items[idx], ...payload, updated_at: new Date().toISOString() };
-    } else {
-      const id = items.reduce((m, x) => Math.max(m, Number(x.id) || 0), 0) + 1;
-      items.push({ id, ...payload, created_at: new Date().toISOString() });
-    }
-    saveLS(lsKey, items);
-    return;
-  }
-  if (editId) {
-    await apiJson(`${endpoint}/${editId}`, { method: 'PATCH', body: JSON.stringify(payload) });
-  } else {
-    await apiJson(endpoint, { method: 'POST', body: JSON.stringify(payload) });
-  }
-}
-
-async function deleteModuleItem(endpoint, lsKey, id) {
-  if (state.useLocalFallback) {
-    saveLS(lsKey, loadLS(lsKey).filter((x) => Number(x.id) !== Number(id)));
-    return;
-  }
-  await apiJson(`${endpoint}/${id}`, { method: 'DELETE' });
-}
-
 // ---------- Refresh & Render All ----------
 async function refreshAll() {
   try {
@@ -580,14 +434,9 @@ async function refreshAll() {
 function renderAll() {
   renderSmartReminderSystem();
   renderSidebarStats();
-  renderMustNotForgetList();
   renderTrackingKanban();
-  renderMonthlyOverview();
   renderCalendar();
-  renderSuppliers();
-  renderBookmarks();
-  renderLifeEvents();
-  renderVault();
+  if (document.getElementById('monthOverviewDialog').open) renderMonthlyOverview();
 }
 
 // ---------- Smart Anti-Forgetfulness System ----------
@@ -597,7 +446,7 @@ function computeUrgentItems() {
 
   const overdue = pending.filter((t) => {
     const eff = t.deadline_date || t.task_date;
-    return eff < todayStr;
+    return Boolean(eff) && eff < todayStr;
   });
 
   const dueTodayOrTomorrow = pending.filter((t) => {
@@ -619,15 +468,10 @@ function renderSmartReminderSystem() {
   const { overdue, dueTodayOrTomorrow, upcomingLife } = computeUrgentItems();
   const urgentCount = overdue.length + dueTodayOrTomorrow.length + upcomingLife.length;
   document.title = urgentCount ? '(' + urgentCount + ') Daily Note Pro' : 'Daily Note Pro';
-  for (const id of ['rescheduleOverdueBtn', 'todayRescheduleBtn']) {
-    document.getElementById(id).classList.toggle('hidden', overdue.length === 0);
-  }
+  document.getElementById('rescheduleOverdueBtn').classList.toggle('hidden', overdue.length === 0);
 }
 
 function renderSidebarStats() {
-  const todayStr = toLocalDateStr(new Date());
-  const currentMonth = toLocalMonthStr(new Date());
-
   document.getElementById('todayDate').textContent = new Intl.DateTimeFormat('vi-VN', {
     weekday: 'long',
     day: 'numeric',
@@ -636,27 +480,13 @@ function renderSidebarStats() {
   }).format(new Date());
 
   const totalPending = state.allTasks.filter((t) => !t.is_completed).length;
-  const monthPriorityPending = state.allTasks.filter(
-    (t) => t.task_date.startsWith(currentMonth) && t.is_priority && !t.is_completed
-  ).length;
-  const upcomingLife = state.lifeEvents.filter((ev) => {
-    const d = getNextLifeEventInfo(ev, todayStr).daysLeft;
-    return d >= 0 && d <= 7;
-  }).length;
-
-  for (const [id, count] of [
-    ['navPendingCount', totalPending],
-    ['navPriorityCount', monthPriorityPending],
-    ['navUpcomingLifeCount', upcomingLife],
-  ]) {
-    const badge = document.getElementById(id);
-    badge.textContent = String(count);
-    badge.hidden = count === 0;
-  }
+  const badge = document.getElementById('navPendingCount');
+  badge.textContent = String(totalPending);
+  badge.hidden = totalPending === 0;
 }
 
 // ---------- Task Card Renderer ----------
-function buildTaskCardHtml(task, { compact = false } = {}) {
+function buildTaskCardHtml(task) {
   const todayStr = toLocalDateStr(new Date());
   const deadlineBadge = getDeadlineBadgeInfo(task, todayStr);
   const priorityBadge = task.is_priority ? '<span class="badge badge-red">Ưu tiên</span>' : '';
@@ -694,7 +524,7 @@ function buildTaskCardHtml(task, { compact = false } = {}) {
           ${recurBadge}
         </div>
         ${
-          !compact && task.description
+          task.description
             ? `<p class="task-desc">${escapeHtml(task.description)}</p>`
             : ''
         }
@@ -715,50 +545,6 @@ function buildTaskCardHtml(task, { compact = false } = {}) {
   `;
 }
 
-function renderMustNotForgetList() {
-  const container = document.getElementById('mustNotForgetList');
-  const { overdue, dueTodayOrTomorrow, priorityPending, upcomingLife } = computeUrgentItems();
-
-  const seen = new Set();
-  const topTasks = [];
-  for (const t of [...overdue, ...priorityPending, ...dueTodayOrTomorrow]) {
-    if (!seen.has(t.id)) {
-      seen.add(t.id);
-      topTasks.push(t);
-    }
-  }
-  const sortedTop = sortTasksSmart(topTasks).slice(0, 6);
-
-  const lifeHtml = upcomingLife
-    .slice(0, 3)
-    .map(({ ev, daysLeft }) => {
-      const badge = daysLeft === 0 ? 'Hôm nay!' : `Còn ${daysLeft} ngày`;
-      return `
-        <div class="task-item life-mini-item">
-          <div class="task-body">
-            <div class="task-top">
-              <span class="task-title">${escapeHtml(LIFE_EVENT_LABELS[ev.event_type] || '')}: ${escapeHtml(
-        ev.person_name
-      )}</span>
-              <span class="badge badge-amber">${badge}</span>
-            </div>
-            ${ev.gift_note ? `<div class="task-meta">🎁 ${escapeHtml(ev.gift_note)}</div>` : ''}
-          </div>
-        </div>
-      `;
-    })
-    .join('');
-
-  if (sortedTop.length === 0 && !lifeHtml) {
-    container.innerHTML =
-      '<div class="empty-state-sm">Chưa có việc cần chú ý. Bạn có thể thêm việc ở trên.</div>';
-    return;
-  }
-
-  container.innerHTML =
-    lifeHtml + sortedTop.map((t) => buildTaskCardHtml(t, { compact: true })).join('');
-}
-
 // ---------- TAB 2: KANBAN TRACKING BOARD ----------
 function renderTrackingKanban() {
   const pendingCol = document.getElementById('pendingTasksColumn');
@@ -768,11 +554,16 @@ function renderTrackingKanban() {
   const dateFilter = document.getElementById('listDateFilter').value;
   const categoryFilter = document.getElementById('listCategoryFilter').value;
   const priorityOnly = document.getElementById('listPriorityOnly').checked;
+  const { overdue, dueTodayOrTomorrow, priorityPending } = computeUrgentItems();
+  const urgentIds = document.getElementById('listUrgentOnly').checked
+    ? new Set([...overdue, ...dueTodayOrTomorrow, ...priorityPending].map((task) => task.id))
+    : null;
 
   const filtered = state.allTasks.filter((t) => {
     if (dateFilter && t.task_date !== dateFilter && t.deadline_date !== dateFilter) return false;
     if (categoryFilter !== 'all' && t.category !== categoryFilter) return false;
     if (priorityOnly && !t.is_priority) return false;
+    if (urgentIds && !urgentIds.has(t.id)) return false;
     if (search) {
       const hay = `${t.title} ${t.description}`.toLowerCase();
       if (!hay.includes(search)) return false;
@@ -804,8 +595,7 @@ function renderTrackingKanban() {
 
 // ---------- TAB 3: MONTHLY OVERVIEW ----------
 function renderMonthlyOverview() {
-  const month = state.overviewMonth;
-  document.getElementById('overviewMonthPicker').value = month;
+  const month = state.calendarMonth;
   document.getElementById('overviewMonthLabel').textContent = formatMonthVN(month);
 
   const monthTasks = sortTasksSmart(
@@ -826,6 +616,18 @@ function renderMonthlyOverview() {
   const pct = total === 0 ? 0 : Math.round((completed / total) * 100);
   document.getElementById('overviewProgressPercent').textContent = `${pct}%`;
   document.getElementById('overviewProgressBar').style.width = `${pct}%`;
+
+  document.getElementById('monthCategoryBars').innerHTML = Object.entries(CATEGORY_LABELS)
+    .map(([type, label]) => {
+      const count = monthTasks.filter((task) => task.category === type).length;
+      const share = total ? (count / total) * 100 : 0;
+      return `
+        <div class="category-bar">
+          <div><span>${label}</span><strong>${count}</strong></div>
+          <div class="progress-track" aria-hidden="true"><div class="progress-fill" style="width: ${share}%"></div></div>
+        </div>`;
+    })
+    .join('');
 
   document.getElementById('overviewPriorityBadge').textContent = `${priorityTasks.length} mục`;
 
@@ -969,285 +771,6 @@ function renderSelectedDayDetail() {
   container.innerHTML = lifeHtml + dayTasks.map((t) => buildTaskCardHtml(t)).join('');
 }
 
-// ---------- TAB 5: SUPPLIERS ----------
-function renderSuppliers() {
-  const container = document.getElementById('suppliersList');
-  const q = document.getElementById('supplierSearch').value.trim().toLowerCase();
-
-  const list = state.suppliers.filter((s) => {
-    if (!q) return true;
-    const hay = `${s.name} ${s.category} ${s.contact_person} ${s.phone} ${s.notes}`.toLowerCase();
-    return hay.includes(q);
-  });
-
-  if (list.length === 0) {
-    container.innerHTML = '<div class="empty-state-sm">Không tìm thấy nhà cung cấp nào.</div>';
-    return;
-  }
-
-  container.innerHTML = list
-    .map(
-      (s) => `
-      <div class="info-card ${s.is_favorite ? 'is-fav' : ''}">
-        <div class="info-card-header">
-          <div>
-            <h4>${s.is_favorite ? '⭐ ' : ''}${escapeHtml(s.name)}</h4>
-            ${s.category ? `<span class="badge badge-blue">${escapeHtml(s.category)}</span>` : ''}
-          </div>
-          <div class="task-actions">
-            <button type="button" class="btn btn-ghost btn-sm" data-sup-edit="${s.id}">Sửa</button>
-            <button type="button" class="btn btn-danger-ghost" data-sup-del="${s.id}">Xóa</button>
-          </div>
-        </div>
-        <div class="info-meta">
-          ${s.contact_person ? `<div>👤 Liên hệ: <strong>${escapeHtml(s.contact_person)}</strong></div>` : ''}
-          ${s.phone ? `<div>📞 SĐT: <a href="tel:${escapeHtml(s.phone)}">${escapeHtml(s.phone)}</a></div>` : ''}
-          ${s.email ? `<div>✉️ Email: <a href="mailto:${escapeHtml(s.email)}">${escapeHtml(s.email)}</a></div>` : ''}
-          ${s.website ? `<div>🌐 Web: <a href="${escapeHtml(s.website)}" target="_blank" rel="noopener">${escapeHtml(s.website)}</a></div>` : ''}
-          ${s.address ? `<div>📍 Đ/c: ${escapeHtml(s.address)}</div>` : ''}
-        </div>
-        ${s.notes ? `<div class="info-notes">${escapeHtml(s.notes)}</div>` : ''}
-      </div>
-    `
-    )
-    .join('');
-}
-
-// ---------- TAB 6: BOOKMARKS ----------
-function renderBookmarks() {
-  const container = document.getElementById('bookmarksList');
-  const q = document.getElementById('bookmarkSearch').value.trim().toLowerCase();
-  const type = document.getElementById('bookmarkTypeFilter').value;
-
-  const list = state.bookmarks.filter((b) => {
-    if (type !== 'all' && b.media_type !== type) return false;
-    if (!q) return true;
-    const hay = `${b.title} ${b.topic} ${b.url} ${b.notes}`.toLowerCase();
-    return hay.includes(q);
-  });
-
-  if (list.length === 0) {
-    container.innerHTML = '<div class="empty-state-sm">Chưa có liên kết nào phù hợp.</div>';
-    return;
-  }
-
-  container.innerHTML = list
-    .map(
-      (b) => `
-      <div class="info-card ${b.is_favorite ? 'is-fav' : ''}">
-        <div class="info-card-header">
-          <div>
-            <h4>${b.is_favorite ? '⭐ ' : ''}${escapeHtml(b.title)}</h4>
-            <div class="badge-row">
-              <span class="badge badge-blue">${escapeHtml(MEDIA_TYPE_LABELS[b.media_type] || b.media_type)}</span>
-              ${b.topic ? `<span class="badge">${escapeHtml(b.topic)}</span>` : ''}
-            </div>
-          </div>
-          <div class="task-actions">
-            <a class="btn btn-primary btn-sm" href="${escapeHtml(b.url)}" target="_blank" rel="noopener">Mở link ↗</a>
-            <button type="button" class="btn btn-outline btn-sm" data-bm-copy="${escapeHtml(b.url)}">Copy</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-bm-edit="${b.id}">Sửa</button>
-            <button type="button" class="btn btn-danger-ghost" data-bm-del="${b.id}">Xóa</button>
-          </div>
-        </div>
-        <div class="url-preview">${escapeHtml(b.url)}</div>
-        ${b.notes ? `<div class="info-notes">${escapeHtml(b.notes)}</div>` : ''}
-      </div>
-    `
-    )
-    .join('');
-}
-
-// ---------- TAB 7: LIFE EVENTS ----------
-function renderLifeEvents() {
-  const container = document.getElementById('lifeEventsList');
-  const todayStr = toLocalDateStr(new Date());
-  const type = document.getElementById('lifeTypeFilter').value;
-  const q = document.getElementById('lifeSearch').value.trim().toLowerCase();
-
-  const enriched = state.lifeEvents
-    .map((ev) => ({ ev, ...getNextLifeEventInfo(ev, todayStr) }))
-    .filter(({ ev }) => {
-      if (type !== 'all' && ev.event_type !== type) return false;
-      if (!q) return true;
-      return `${ev.person_name} ${ev.gift_note} ${ev.notes}`.toLowerCase().includes(q);
-    })
-    .sort((a, b) => {
-      const da = a.daysLeft < 0 ? 99999 : a.daysLeft;
-      const db = b.daysLeft < 0 ? 99999 : b.daysLeft;
-      return da - db;
-    });
-
-  if (enriched.length === 0) {
-    container.innerHTML = '<div class="empty-state-sm">Chưa có sự kiện sinh nhật, hiếu hỉ hay ma chay nào.</div>';
-    return;
-  }
-
-  container.innerHTML = enriched
-    .map(({ ev, nextDate, daysLeft }) => {
-      let countdownBadge = '';
-      if (daysLeft === 0) countdownBadge = '<span class="badge badge-danger-pulse">🔥 HÔM NAY!</span>';
-      else if (daysLeft > 0 && daysLeft <= 7) countdownBadge = `<span class="badge badge-red">⏳ Còn ${daysLeft} ngày</span>`;
-      else if (daysLeft > 7) countdownBadge = `<span class="badge">Còn ${daysLeft} ngày</span>`;
-      else countdownBadge = '<span class="badge">Đã qua</span>';
-
-      return `
-        <div class="info-card ${daysLeft >= 0 && daysLeft <= 7 ? 'is-urgent-life' : ''}">
-          <div class="info-card-header">
-            <div>
-              <h4>${escapeHtml(ev.person_name)}</h4>
-              <div class="badge-row">
-                <span class="badge badge-amber">${escapeHtml(LIFE_EVENT_LABELS[ev.event_type] || ev.event_type)}</span>
-                ${countdownBadge}
-                <span class="badge">${ev.calendar_type === 'lunar' ? '🌙 Âm lịch' : '☀️ Dương lịch'}</span>
-                ${ev.recur_yearly ? '<span class="badge">🔁 Hằng năm</span>' : ''}
-              </div>
-            </div>
-            <div class="task-actions">
-              <button type="button" class="btn btn-outline btn-sm" data-life-remind="${ev.id}" data-next-date="${nextDate}">
-                + Tạo việc nhắc
-              </button>
-              <button type="button" class="btn btn-ghost btn-sm" data-life-edit="${ev.id}">Sửa</button>
-              <button type="button" class="btn btn-danger-ghost" data-life-del="${ev.id}">Xóa</button>
-            </div>
-          </div>
-          <div class="info-meta">
-            <div>📅 Ngày gốc: <strong>${formatDateVN(ev.event_date)}</strong> (Kỳ tới: ${formatDateVN(nextDate)})</div>
-            ${ev.phone ? `<div>📞 SĐT: <a href="tel:${escapeHtml(ev.phone)}">${escapeHtml(ev.phone)}</a></div>` : ''}
-            ${ev.gift_note ? `<div>🎁 Quà / Mừng / Phúng: <strong>${escapeHtml(ev.gift_note)}</strong></div>` : ''}
-          </div>
-          ${ev.notes ? `<div class="info-notes">${escapeHtml(ev.notes)}</div>` : ''}
-        </div>
-      `;
-    })
-    .join('');
-}
-
-// ---------- TAB 8: PASSWORD VAULT ----------
-function renderVault() {
-  const lockScreen = document.getElementById('vaultLockScreen');
-  const workspace = document.getElementById('vaultWorkspace');
-  const headerActions = document.getElementById('vaultHeaderActions');
-  const lockTitle = document.getElementById('vaultLockTitle');
-  const lockDesc = document.getElementById('vaultLockDesc');
-  const hintGroup = document.getElementById('vaultPinHintGroup');
-  const existingHint = document.getElementById('vaultExistingHint');
-  const unlockBtn = document.getElementById('vaultUnlockSubmitBtn');
-
-  if (!state.unlockedPin) {
-    lockScreen.classList.remove('hidden');
-    workspace.classList.add('hidden');
-    headerActions.classList.add('hidden');
-    document.getElementById('vaultItemsList').replaceChildren();
-
-    if (!state.vaultMeta.has_pin) {
-      lockTitle.textContent = 'Thiết lập Mã PIN bảo vệ Kho Mật Khẩu';
-      lockDesc.textContent =
-        'Lần đầu sử dụng: hãy đặt Mã PIN chính để mã hóa AES-GCM toàn bộ mật khẩu trước khi lưu lên Cloudflare D1.';
-      hintGroup.classList.remove('hidden');
-      existingHint.classList.add('hidden');
-      unlockBtn.textContent = 'Tạo Mã PIN & Mở khóa';
-    } else {
-      lockTitle.textContent = 'Kho Mật Khẩu Đang Khóa';
-      lockDesc.textContent = 'Nhập Mã PIN chính của bạn để giải mã và xem danh sách tài khoản.';
-      hintGroup.classList.add('hidden');
-      if (state.vaultMeta.pin_hint) {
-        existingHint.textContent = `💡 Gợi ý PIN: ${state.vaultMeta.pin_hint}`;
-        existingHint.classList.remove('hidden');
-      } else {
-        existingHint.classList.add('hidden');
-      }
-      unlockBtn.textContent = 'Mở khóa Kho mật khẩu';
-    }
-    return;
-  }
-
-  lockScreen.classList.add('hidden');
-  workspace.classList.remove('hidden');
-  headerActions.classList.remove('hidden');
-  renderVaultItems();
-}
-
-let vaultRenderVersion = 0;
-
-async function renderVaultItems() {
-  const version = ++vaultRenderVersion;
-  const pin = state.unlockedPin;
-  if (!pin) return;
-  const container = document.getElementById('vaultItemsList');
-  const q = document.getElementById('vaultSearch').value.trim().toLowerCase();
-
-  const filtered = state.vaultItems.filter((item) => {
-    if (!q) return true;
-    return `${item.app_name} ${item.username} ${item.notes}`.toLowerCase().includes(q);
-  });
-
-  if (filtered.length === 0) {
-    container.innerHTML = '<div class="empty-state-sm">Chưa có tài khoản nào được lưu.</div>';
-    return;
-  }
-
-  const cards = await Promise.all(
-    filtered.map(async (item) => {
-      const isRevealed = state.revealedVaultIds.has(item.id);
-      let displayPwd = '••••••••••••';
-      if (isRevealed) {
-        try {
-          displayPwd = await decryptSecret(item.password_enc, pin);
-        } catch {
-          displayPwd = '[Lỗi giải mã — sai PIN]';
-        }
-      }
-
-      return `
-        <div class="info-card">
-          <div class="info-card-header">
-            <div>
-              <h4>${escapeHtml(item.app_name)}</h4>
-              <span class="badge badge-blue">${escapeHtml(VAULT_CATEGORY_LABELS[item.category] || 'Khác')}</span>
-            </div>
-            <div class="task-actions">
-              <button type="button" class="btn btn-ghost btn-sm" data-vault-edit="${item.id}">Sửa</button>
-              <button type="button" class="btn btn-danger-ghost" data-vault-del="${item.id}">Xóa</button>
-            </div>
-          </div>
-          <div class="vault-creds">
-            <div class="cred-row">
-              <span>Tài khoản:</span>
-              <code>${escapeHtml(item.username || '(trống)')}</code>
-              ${
-                item.username
-                  ? `<button type="button" class="btn btn-outline btn-xs" data-vault-copy-user="${escapeHtml(item.username)}">Copy</button>`
-                  : ''
-              }
-            </div>
-            <div class="cred-row">
-              <span>Mật khẩu:</span>
-              <code class="pwd-code">${escapeHtml(displayPwd)}</code>
-              <button type="button" class="btn btn-outline btn-xs" data-vault-toggle="${item.id}">
-                ${isRevealed ? 'Ẩn' : 'Hiện'}
-              </button>
-              <button type="button" class="btn btn-primary btn-xs" data-vault-copy-pwd="${item.id}">
-                Copy MK
-              </button>
-            </div>
-            ${
-              item.url
-                ? `<div class="cred-row"><span>Link:</span> <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">${escapeHtml(item.url)}</a></div>`
-                : ''
-            }
-          </div>
-          ${item.notes ? `<div class="info-notes">${escapeHtml(item.notes)}</div>` : ''}
-        </div>
-      `;
-    })
-  );
-
-  if (version === vaultRenderVersion && state.unlockedPin === pin) {
-    container.innerHTML = cards.join('');
-  }
-}
-
 // ---------- Browser Notifications Engine ----------
 function checkDueNotifications() {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
@@ -1337,7 +860,7 @@ function switchTab(tabName, moveFocus = true) {
 }
 
 function exportMonthCsv() {
-  const month = state.overviewMonth;
+  const month = state.calendarMonth;
   const rows = sortTasksSmart(
     state.allTasks.filter((t) => t.task_date.startsWith(`${month}-`) || (t.deadline_date && t.deadline_date.startsWith(`${month}-`)))
   );
@@ -1446,9 +969,6 @@ function bindEvents() {
   document.querySelectorAll('.nav-item').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
-  document.querySelectorAll('[data-goto-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => switchTab(btn.dataset.gotoTab));
-  });
   const sidebar = document.getElementById('sidebar');
   const menuTrigger = document.getElementById('mobileMenuBtn');
   menuTrigger.addEventListener('click', () => {
@@ -1490,13 +1010,6 @@ function bindEvents() {
       setFormOpen(button.dataset.formToggle, button.getAttribute('aria-expanded') === 'false');
     });
   });
-  document.querySelectorAll('[data-form-close]').forEach((button) => {
-    button.addEventListener('click', () => setFormOpen(button.dataset.formClose, false));
-  });
-  document.querySelector('[data-entry-open]').addEventListener('click', () => {
-    switchTab('entry', false);
-    setFormOpen('taskEntryForm', true);
-  });
   document.querySelectorAll('[data-board-view]').forEach((button) => {
     button.addEventListener('click', () => {
       document.querySelector('.kanban-board').dataset.view = button.dataset.boardView;
@@ -1508,7 +1021,6 @@ function bindEvents() {
 
   document.getElementById('enableNotifyBtn').addEventListener('click', enableBrowserNotifications);
   document.getElementById('rescheduleOverdueBtn').addEventListener('click', handleRescheduleOverdue);
-  document.getElementById('todayRescheduleBtn').addEventListener('click', handleRescheduleOverdue);
   document.getElementById('exportCsvBtn').addEventListener('click', exportMonthCsv);
 
   // Quick-add 1-line smart input
@@ -1583,7 +1095,6 @@ function bindEvents() {
       e.target.reset();
       document.getElementById('entryDate').value = payload.task_date;
       state.selectedDate = payload.task_date;
-      state.overviewMonth = payload.task_date.slice(0, 7);
       state.calendarMonth = payload.task_date.slice(0, 7);
       setFormOpen('taskEntryForm', false);
       await refreshAll();
@@ -1597,28 +1108,12 @@ function bindEvents() {
 
   // Kanban filters
   document.getElementById('listSearch').addEventListener('input', renderTrackingKanban);
-  ['listDateFilter', 'listCategoryFilter', 'listPriorityOnly'].forEach((id) => {
+  ['listDateFilter', 'listCategoryFilter', 'listPriorityOnly', 'listUrgentOnly'].forEach((id) => {
     document.getElementById(id).addEventListener('change', renderTrackingKanban);
   });
   document.getElementById('clearDateFilterBtn').addEventListener('click', () => {
     document.getElementById('listDateFilter').value = '';
     renderTrackingKanban();
-  });
-
-  // Overview & Calendar month controls
-  document.getElementById('overviewPrevMonth').addEventListener('click', () => {
-    state.overviewMonth = shiftMonth(state.overviewMonth, -1);
-    renderMonthlyOverview();
-  });
-  document.getElementById('overviewNextMonth').addEventListener('click', () => {
-    state.overviewMonth = shiftMonth(state.overviewMonth, 1);
-    renderMonthlyOverview();
-  });
-  document.getElementById('overviewMonthPicker').addEventListener('change', (e) => {
-    if (e.target.value) {
-      state.overviewMonth = e.target.value;
-      renderMonthlyOverview();
-    }
   });
 
   document.getElementById('calPrevMonth').addEventListener('click', () => {
@@ -1640,6 +1135,16 @@ function bindEvents() {
     state.calendarMonth = toLocalMonthStr(today);
     state.selectedDate = toLocalDateStr(today);
     renderCalendar();
+  });
+
+  const monthOverviewDialog = document.getElementById('monthOverviewDialog');
+  document.getElementById('openMonthOverviewBtn').addEventListener('click', () => {
+    renderMonthlyOverview();
+    monthOverviewDialog.showModal();
+  });
+  document.getElementById('closeMonthOverviewBtn').addEventListener('click', () => monthOverviewDialog.close());
+  monthOverviewDialog.addEventListener('click', (event) => {
+    if (event.target === monthOverviewDialog) monthOverviewDialog.close();
   });
 
   const calendarDayDialog = document.getElementById('calendarDayDialog');
@@ -1674,7 +1179,6 @@ function bindEvents() {
 
   // Delegated task actions
   [
-    'mustNotForgetList',
     'pendingTasksColumn',
     'completedTasksColumn',
     'overviewPriorityList',
@@ -1723,403 +1227,12 @@ function bindEvents() {
     }
   });
 
-  // ---------- Suppliers Events ----------
-  document.getElementById('supplierSearch').addEventListener('input', renderSuppliers);
-  document.getElementById('supplierCancelEditBtn').addEventListener('click', resetSupplierForm);
-  document.getElementById('supplierForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const editId = document.getElementById('supplierEditId').value;
-    const payload = {
-      name: document.getElementById('supplierName').value.trim(),
-      category: document.getElementById('supplierCategory').value.trim(),
-      contact_person: document.getElementById('supplierContact').value.trim(),
-      phone: document.getElementById('supplierPhone').value.trim(),
-      email: document.getElementById('supplierEmail').value.trim(),
-      website: document.getElementById('supplierWebsite').value.trim(),
-      address: document.getElementById('supplierAddress').value.trim(),
-      notes: document.getElementById('supplierNotes').value.trim(),
-      is_favorite: document.getElementById('supplierFav').checked,
-    };
-    try {
-      await saveModuleItem('/api/suppliers', LOCAL_KEYS.suppliers, editId, payload);
-      resetSupplierForm();
-      await refreshAll();
-      showToast('Đã lưu thông tin nhà cung cấp!', 'success');
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
-  });
-
-  document.getElementById('suppliersList').addEventListener('click', async (e) => {
-    const editBtn = e.target.closest('[data-sup-edit]');
-    const delBtn = e.target.closest('[data-sup-del]');
-    if (editBtn) {
-      const s = state.suppliers.find((x) => Number(x.id) === Number(editBtn.dataset.supEdit));
-      if (!s) return;
-      document.getElementById('supplierEditId').value = s.id;
-      document.getElementById('supplierName').value = s.name;
-      document.getElementById('supplierCategory').value = s.category;
-      document.getElementById('supplierContact').value = s.contact_person;
-      document.getElementById('supplierPhone').value = s.phone;
-      document.getElementById('supplierEmail').value = s.email;
-      document.getElementById('supplierWebsite').value = s.website;
-      document.getElementById('supplierAddress').value = s.address;
-      document.getElementById('supplierNotes').value = s.notes;
-      document.getElementById('supplierFav').checked = s.is_favorite;
-      document.getElementById('supplierFormTitle').textContent = 'Chỉnh sửa nhà cung cấp';
-      document.getElementById('supplierCancelEditBtn').classList.remove('hidden');
-      setFormOpen('supplierForm', true);
-    } else if (delBtn) {
-      if (!confirm('Xóa nhà cung cấp này?')) return;
-      await deleteModuleItem('/api/suppliers', LOCAL_KEYS.suppliers, delBtn.dataset.supDel);
-      await refreshAll();
-      showToast('Đã xóa nhà cung cấp.', 'success');
-    }
-  });
-
-  // ---------- Bookmarks Events ----------
-  document.getElementById('bookmarkSearch').addEventListener('input', renderBookmarks);
-  document.getElementById('bookmarkTypeFilter').addEventListener('change', renderBookmarks);
-  document.getElementById('bookmarkCancelEditBtn').addEventListener('click', resetBookmarkForm);
-  document.getElementById('bookmarkForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const editId = document.getElementById('bookmarkEditId').value;
-    const payload = {
-      title: document.getElementById('bookmarkTitle').value.trim(),
-      url: document.getElementById('bookmarkUrl').value.trim(),
-      media_type: document.getElementById('bookmarkType').value,
-      topic: document.getElementById('bookmarkTopic').value.trim(),
-      notes: document.getElementById('bookmarkNotes').value.trim(),
-      is_favorite: document.getElementById('bookmarkFav').checked,
-    };
-    try {
-      await saveModuleItem('/api/bookmarks', LOCAL_KEYS.bookmarks, editId, payload);
-      resetBookmarkForm();
-      await refreshAll();
-      showToast('Đã lưu liên kết!', 'success');
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
-  });
-
-  document.getElementById('bookmarksList').addEventListener('click', async (e) => {
-    const copyBtn = e.target.closest('[data-bm-copy]');
-    const editBtn = e.target.closest('[data-bm-edit]');
-    const delBtn = e.target.closest('[data-bm-del]');
-    if (copyBtn) {
-      await copyToClipboard(copyBtn.dataset.bmCopy, 'Đã copy đường dẫn!');
-    } else if (editBtn) {
-      const b = state.bookmarks.find((x) => Number(x.id) === Number(editBtn.dataset.bmEdit));
-      if (!b) return;
-      document.getElementById('bookmarkEditId').value = b.id;
-      document.getElementById('bookmarkTitle').value = b.title;
-      document.getElementById('bookmarkUrl').value = b.url;
-      document.getElementById('bookmarkType').value = b.media_type;
-      document.getElementById('bookmarkTopic').value = b.topic;
-      document.getElementById('bookmarkNotes').value = b.notes;
-      document.getElementById('bookmarkFav').checked = b.is_favorite;
-      document.getElementById('bookmarkFormTitle').textContent = 'Chỉnh sửa liên kết';
-      document.getElementById('bookmarkCancelEditBtn').classList.remove('hidden');
-      setFormOpen('bookmarkForm', true);
-    } else if (delBtn) {
-      if (!confirm('Xóa liên kết này?')) return;
-      await deleteModuleItem('/api/bookmarks', LOCAL_KEYS.bookmarks, delBtn.dataset.bmDel);
-      await refreshAll();
-      showToast('Đã xóa liên kết.', 'success');
-    }
-  });
-
-  // ---------- Life Events ----------
-  document.getElementById('lifeSearch').addEventListener('input', renderLifeEvents);
-  document.getElementById('lifeTypeFilter').addEventListener('change', renderLifeEvents);
-  document.getElementById('lifeCancelEditBtn').addEventListener('click', resetLifeForm);
-  document.getElementById('lifeEventForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const editId = document.getElementById('lifeEventEditId').value;
-    const payload = {
-      person_name: document.getElementById('lifePersonName').value.trim(),
-      event_type: document.getElementById('lifeEventType').value,
-      event_date: document.getElementById('lifeEventDate').value,
-      calendar_type: document.getElementById('lifeCalendarType').value,
-      phone: document.getElementById('lifePhone').value.trim(),
-      gift_note: document.getElementById('lifeGiftNote').value.trim(),
-      notes: document.getElementById('lifeNotes').value.trim(),
-      recur_yearly: document.getElementById('lifeRecurYearly').checked,
-    };
-    try {
-      await saveModuleItem('/api/life-events', LOCAL_KEYS.lifeEvents, editId, payload);
-      resetLifeForm();
-      await refreshAll();
-      showToast('Đã lưu dịp quan trọng!', 'success');
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
-  });
-
-  document.getElementById('lifeEventsList').addEventListener('click', async (e) => {
-    const remindBtn = e.target.closest('[data-life-remind]');
-    const editBtn = e.target.closest('[data-life-edit]');
-    const delBtn = e.target.closest('[data-life-del]');
-    if (remindBtn) {
-      const ev = state.lifeEvents.find((x) => Number(x.id) === Number(remindBtn.dataset.lifeRemind));
-      if (!ev) return;
-      const nextDate = remindBtn.dataset.nextDate;
-      const todayStr = toLocalDateStr(new Date());
-      const remindDate = diffDays(todayStr, nextDate) > 1 ? addDaysStr(nextDate, -1) : nextDate;
-      await createTask({
-        title: `Chuẩn bị: ${LIFE_EVENT_LABELS[ev.event_type] || ''} ${ev.person_name}`,
-        category: 'event',
-        task_date: remindDate,
-        deadline_date: nextDate,
-        task_time: '08:30',
-        recurrence: 'none',
-        description: [ev.gift_note ? `Quà/Mừng: ${ev.gift_note}` : '', ev.notes].filter(Boolean).join('\n'),
-        is_priority: true,
-        is_completed: false,
-      });
-      await refreshAll();
-      showToast('Đã tạo việc nhắc Ưu tiên trong Danh sách theo dõi!', 'success');
-    } else if (editBtn) {
-      const ev = state.lifeEvents.find((x) => Number(x.id) === Number(editBtn.dataset.lifeEdit));
-      if (!ev) return;
-      document.getElementById('lifeEventEditId').value = ev.id;
-      document.getElementById('lifePersonName').value = ev.person_name;
-      document.getElementById('lifeEventType').value = ev.event_type;
-      document.getElementById('lifeEventDate').value = ev.event_date;
-      document.getElementById('lifeCalendarType').value = ev.calendar_type;
-      document.getElementById('lifePhone').value = ev.phone;
-      document.getElementById('lifeGiftNote').value = ev.gift_note;
-      document.getElementById('lifeNotes').value = ev.notes;
-      document.getElementById('lifeRecurYearly').checked = ev.recur_yearly;
-      document.getElementById('lifeEventFormTitle').textContent = 'Chỉnh sửa dịp quan trọng';
-      document.getElementById('lifeCancelEditBtn').classList.remove('hidden');
-      setFormOpen('lifeEventForm', true);
-    } else if (delBtn) {
-      if (!confirm('Xóa sự kiện này?')) return;
-      await deleteModuleItem('/api/life-events', LOCAL_KEYS.lifeEvents, delBtn.dataset.lifeDel);
-      await refreshAll();
-      showToast('Đã xóa sự kiện.', 'success');
-    }
-  });
-
-  // ---------- Password Vault Events ----------
-  document.getElementById('vaultUnlockForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const pin = document.getElementById('vaultPinInput').value;
-    if (pin.length < 4) {
-      showToast('Mã PIN tối thiểu 4 ký tự.', 'error');
-      return;
-    }
-    const pinHash = await sha256Hex(`daily-note-vault:${pin}`);
-
-    if (!state.vaultMeta.has_pin) {
-      const hint = document.getElementById('vaultPinHintInput').value.trim();
-      if (state.useLocalFallback) {
-        state.vaultMeta = { has_pin: true, pin_hash: pinHash, pin_hint: hint };
-        saveLS(LOCAL_KEYS.vaultPin, state.vaultMeta);
-      } else {
-        await apiJson('/api/vault/pin', {
-          method: 'POST',
-          body: JSON.stringify({ pin_hash: pinHash, pin_hint: hint }),
-        });
-        state.vaultMeta = { has_pin: true, pin_hash: pinHash, pin_hint: hint };
-      }
-      state.unlockedPin = pin;
-      document.getElementById('vaultPinInput').value = '';
-      renderVault();
-      showToast('Đã tạo Mã PIN và mở khóa Kho mật khẩu!', 'success');
-    } else {
-      if (pinHash !== state.vaultMeta.pin_hash) {
-        showToast('Sai Mã PIN! Hãy kiểm tra lại gợi ý.', 'error');
-        return;
-      }
-      state.unlockedPin = pin;
-      document.getElementById('vaultPinInput').value = '';
-      renderVault();
-      showToast('Đã mở khóa Kho mật khẩu.', 'success');
-    }
-  });
-
-  document.getElementById('vaultLockBtn').addEventListener('click', () => {
-    state.unlockedPin = null;
-    state.revealedVaultIds.clear();
-    resetVaultForm();
-    renderVault();
-    document.getElementById('vaultPinInput').focus();
-  });
-
-  document.getElementById('vaultChangePinBtn').addEventListener('click', async () => {
-    const newPin = prompt('Nhập Mã PIN mới (tối thiểu 4 ký tự):');
-    if (!newPin || newPin.length < 4) {
-      if (newPin !== null) showToast('Mã PIN mới quá ngắn.', 'error');
-      return;
-    }
-    const newHint = prompt('Nhập gợi ý cho Mã PIN mới (có thể bỏ trống):', state.vaultMeta.pin_hint || '') ?? '';
-    const newPinHash = await sha256Hex(`daily-note-vault:${newPin}`);
-
-    try {
-      const reEncrypted = [];
-      for (const item of state.vaultItems) {
-        const plain = await decryptSecret(item.password_enc, state.unlockedPin);
-        const enc = await encryptSecret(plain, newPin);
-        reEncrypted.push({ id: item.id, password_enc: enc });
-      }
-
-      if (state.useLocalFallback) {
-        const map = new Map(reEncrypted.map((r) => [r.id, r.password_enc]));
-        const nextItems = state.vaultItems.map((i) => ({ ...i, password_enc: map.get(i.id) || i.password_enc }));
-        saveLS(LOCAL_KEYS.vault, nextItems);
-        saveLS(LOCAL_KEYS.vaultPin, { has_pin: true, pin_hash: newPinHash, pin_hint: newHint });
-      } else {
-        await apiJson('/api/vault/rekey', {
-          method: 'POST',
-          body: JSON.stringify({ new_pin_hash: newPinHash, new_pin_hint: newHint, items: reEncrypted }),
-        });
-      }
-      state.unlockedPin = newPin;
-      await refreshAll();
-      showToast('Đã đổi Mã PIN và mã hóa lại toàn bộ mật khẩu!', 'success');
-    } catch (err) {
-      showToast(`Không thể đổi PIN: ${err.message}`, 'error');
-    }
-  });
-
-  document.getElementById('toggleFormPwdBtn').addEventListener('click', () => {
-    const input = document.getElementById('vaultPassword');
-    const isPwd = input.type === 'password';
-    input.type = isPwd ? 'text' : 'password';
-    document.getElementById('toggleFormPwdBtn').textContent = isPwd ? 'Ẩn' : 'Hiện';
-  });
-
-  document.getElementById('genStrongPwdBtn').addEventListener('click', () => {
-    const input = document.getElementById('vaultPassword');
-    input.value = generateStrongPassword();
-    input.type = 'text';
-    document.getElementById('toggleFormPwdBtn').textContent = 'Ẩn';
-    showToast('Đã tạo mật khẩu mạnh ngẫu nhiên!');
-  });
-
-  document.getElementById('vaultSearch').addEventListener('input', renderVaultItems);
-  document.getElementById('vaultCancelEditBtn').addEventListener('click', resetVaultForm);
-
-  document.getElementById('vaultItemForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!state.unlockedPin) return;
-    const editId = document.getElementById('vaultEditId').value;
-    const plainPwd = document.getElementById('vaultPassword').value;
-    const passwordEnc = await encryptSecret(plainPwd, state.unlockedPin);
-
-    const payload = {
-      app_name: document.getElementById('vaultAppName').value.trim(),
-      username: document.getElementById('vaultUsername').value.trim(),
-      password_enc: passwordEnc,
-      category: document.getElementById('vaultCategory').value,
-      url: document.getElementById('vaultUrl').value.trim(),
-      notes: document.getElementById('vaultNotes').value.trim(),
-    };
-    try {
-      await saveModuleItem('/api/vault', LOCAL_KEYS.vault, editId, payload);
-      resetVaultForm();
-      await refreshAll();
-      showToast('Đã mã hóa & lưu tài khoản an toàn!', 'success');
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
-  });
-
-  document.getElementById('vaultItemsList').addEventListener('click', async (e) => {
-    const copyUser = e.target.closest('[data-vault-copy-user]');
-    const copyPwd = e.target.closest('[data-vault-copy-pwd]');
-    const toggleBtn = e.target.closest('[data-vault-toggle]');
-    const editBtn = e.target.closest('[data-vault-edit]');
-    const delBtn = e.target.closest('[data-vault-del]');
-
-    if (copyUser) {
-      await copyToClipboard(copyUser.dataset.vaultCopyUser, 'Đã copy tên đăng nhập!');
-    } else if (copyPwd) {
-      const item = state.vaultItems.find((x) => Number(x.id) === Number(copyPwd.dataset.vaultCopyPwd));
-      if (!item) return;
-      try {
-        const plain = await decryptSecret(item.password_enc, state.unlockedPin);
-        await copyToClipboard(plain, 'Đã copy mật khẩu!');
-      } catch {
-        showToast('Không thể giải mã mật khẩu.', 'error');
-      }
-    } else if (toggleBtn) {
-      const id = Number(toggleBtn.dataset.vaultToggle);
-      if (state.revealedVaultIds.has(id)) state.revealedVaultIds.delete(id);
-      else state.revealedVaultIds.add(id);
-      renderVaultItems();
-    } else if (editBtn) {
-      const item = state.vaultItems.find((x) => Number(x.id) === Number(editBtn.dataset.vaultEdit));
-      if (!item) return;
-      let plain = '';
-      try {
-        plain = await decryptSecret(item.password_enc, state.unlockedPin);
-      } catch {
-        plain = '';
-      }
-      document.getElementById('vaultEditId').value = item.id;
-      document.getElementById('vaultAppName').value = item.app_name;
-      document.getElementById('vaultUsername').value = item.username;
-      document.getElementById('vaultPassword').value = plain;
-      document.getElementById('vaultCategory').value = item.category;
-      document.getElementById('vaultUrl').value = item.url;
-      document.getElementById('vaultNotes').value = item.notes;
-      document.getElementById('vaultFormTitle').textContent = 'Chỉnh sửa tài khoản';
-      document.getElementById('vaultCancelEditBtn').classList.remove('hidden');
-      setFormOpen('vaultItemForm', true);
-    } else if (delBtn) {
-      if (!confirm('Xóa tài khoản này khỏi Kho mật khẩu?')) return;
-      await deleteModuleItem('/api/vault', LOCAL_KEYS.vault, delBtn.dataset.vaultDel);
-      await refreshAll();
-      showToast('Đã xóa tài khoản.', 'success');
-    }
-  });
-}
-
-function resetSupplierForm() {
-  document.getElementById('supplierForm').reset();
-  document.getElementById('supplierEditId').value = '';
-  document.getElementById('supplierFormTitle').textContent = 'Thêm nhà cung cấp mới';
-  document.getElementById('supplierCancelEditBtn').classList.add('hidden');
-  setFormOpen('supplierForm', false, document.getElementById('supplierForm').contains(document.activeElement));
-}
-
-function resetBookmarkForm() {
-  document.getElementById('bookmarkForm').reset();
-  document.getElementById('bookmarkEditId').value = '';
-  document.getElementById('bookmarkFormTitle').textContent = 'Lưu liên kết mới';
-  document.getElementById('bookmarkCancelEditBtn').classList.add('hidden');
-  setFormOpen('bookmarkForm', false, document.getElementById('bookmarkForm').contains(document.activeElement));
-}
-
-function resetLifeForm() {
-  document.getElementById('lifeEventForm').reset();
-  document.getElementById('lifeEventEditId').value = '';
-  document.getElementById('lifeEventDate').value = toLocalDateStr(new Date());
-  document.getElementById('lifeRecurYearly').checked = true;
-  document.getElementById('lifeEventFormTitle').textContent = 'Thêm dịp quan trọng';
-  document.getElementById('lifeCancelEditBtn').classList.add('hidden');
-  setFormOpen('lifeEventForm', false, document.getElementById('lifeEventForm').contains(document.activeElement));
-}
-
-function resetVaultForm() {
-  document.getElementById('vaultItemForm').reset();
-  document.getElementById('vaultEditId').value = '';
-  document.getElementById('vaultPassword').type = 'password';
-  document.getElementById('toggleFormPwdBtn').textContent = 'Hiện';
-  document.getElementById('vaultFormTitle').textContent = 'Lưu tài khoản ứng dụng mới';
-  document.getElementById('vaultCancelEditBtn').classList.add('hidden');
-  setFormOpen('vaultItemForm', false, document.getElementById('vaultItemForm').contains(document.activeElement));
 }
 
 // ---------- Init ----------
 async function init() {
   const todayStr = toLocalDateStr(new Date());
   document.getElementById('entryDate').value = todayStr;
-  document.getElementById('lifeEventDate').value = todayStr;
-  document.getElementById('overviewMonthPicker').value = state.overviewMonth;
   document.getElementById('calMonthPicker').value = state.calendarMonth;
 
   if ('Notification' in window && Notification.permission === 'granted') {
