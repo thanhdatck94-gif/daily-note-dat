@@ -992,9 +992,11 @@ function bindEvents() {
   document.getElementById('exportCsvBtn').addEventListener('click', exportMonthCsv);
 
   // Quick-add 1-line smart input
+  const quickForm = document.getElementById('quickAddForm');
   const quickInput = document.getElementById('quickAddInput');
   const quickDate = document.getElementById('quickAddDate');
   const quickPreview = document.getElementById('quickAddPreview');
+  quickDate.defaultValue = toLocalDateStr(new Date());
   const quickHint = quickPreview.innerHTML;
   const updateQuickPreview = () => {
     const val = quickInput.value.trim();
@@ -1013,8 +1015,18 @@ function bindEvents() {
   };
   quickInput.addEventListener('input', updateQuickPreview);
   quickDate.addEventListener('input', updateQuickPreview);
+  quickForm.addEventListener('focusin', () => {
+    if (quickDate.value === quickDate.defaultValue) {
+      const today = toLocalDateStr(new Date());
+      if (quickDate.value !== today) {
+        quickDate.defaultValue = today;
+        quickDate.value = today;
+        updateQuickPreview();
+      }
+    }
+  });
 
-  document.getElementById('quickAddForm').addEventListener('submit', async (e) => {
+  quickForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const val = quickInput.value.trim();
     if (!val) return;
@@ -1025,7 +1037,8 @@ function bindEvents() {
     }
     try {
       await createTask(parsed);
-      e.target.reset();
+      quickDate.defaultValue = toLocalDateStr(new Date());
+      quickForm.reset();
       updateQuickPreview();
       await refreshAll();
       showToast('Đã thêm vào Công việc.', 'success');

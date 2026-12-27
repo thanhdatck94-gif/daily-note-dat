@@ -90,18 +90,18 @@
               <input
                 type="text"
                 id="quickAddInput" aria-label="Nội dung thêm nhanh"
-                placeholder="Ví dụ: Gửi báo giá 15:00 ngày mai"
+                placeholder="Ví dụ: Gửi báo giá 15:00"
               />
             </div>
             <div class="quick-add-date">
               <label for="quickAddDate">Ngày bắt đầu</label>
-              <input type="date" id="quickAddDate" />
+              <input type="date" id="quickAddDate" required />
             </div>
             <button type="submit" class="btn btn-primary">Thêm nhanh</button>
             <button type="button" class="btn btn-outline" data-form-toggle="taskEntryForm" aria-controls="taskEntryForm" aria-expanded="false">Thêm chi tiết</button>
           </form>
           <div id="quickAddPreview" class="quick-preview">
-              Chọn ngày bắt đầu hoặc nhập ngày trong nội dung. Dùng <code>!</code> để đánh dấu ưu tiên.
+            Đổi ngày bắt đầu nếu cần. Dùng <code>!</code> để đánh dấu ưu tiên.
           </div>
         </div>
 
