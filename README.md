@@ -50,3 +50,13 @@ npm run db:migrate:remote
 ```
 
 Với D1 đã có bảng hoặc dữ liệu, kiểm tra lịch sử migration trước khi áp dụng. Migration thiết lập schema, còn dữ liệu cũ cần được nhập riêng. Sau khi triển khai thành công, mở `/api/health` và `/api/tasks` trên URL của Worker để xác nhận API và kết nối D1. Khi cần triển khai trực tiếp từ máy đã đăng nhập Cloudflare, chạy `npm run deploy`.
+
+## Kho kiến thức
+
+Mục **Kiến thức** có bốn chủ đề mặc định gồm AutoCAD, IT, Cơ khí và Điện – Tự động hóa. Tạo ghi chú, thêm thẻ, ghim mục hay dùng và đính kèm liên kết hoặc tệp. Ô tìm kiếm tra cứu tiêu đề, nội dung và thẻ.
+
+1. Chạy `npm run db:migrate:remote` trên D1 của ứng dụng để tạo bảng và các chủ đề mặc định.
+2. Bật Cloudflare Access cho link đang dùng và giới hạn chính sách **Allow** theo email. Trong **Worker → Settings → Variables and Secrets**, thêm hai giá trị với loại **Secret** gồm `KNOWLEDGE_ACCESS_TEAM` (phần tên trước `.cloudflareaccess.com`) và `KNOWLEDGE_ACCESS_AUD` (giá trị **Application Audience (AUD)** của ứng dụng Access). API Kiến thức xác minh phiên do Cloudflare cấp. [Cloudflare Access cho Workers](https://developers.cloudflare.com/workers/configuration/cloudflare-access/)
+3. Để tải tệp lên, tạo bucket R2 riêng tư `daily-note-knowledge`, bỏ chú thích khối `r2_buckets` ở cuối `wrangler.toml` và triển khai lại. Binding `KNOWLEDGE_FILES` dùng chung cho PDF, ảnh JPG/PNG/WebP/GIF và MP4, tối đa 20 MB mỗi tệp. Ghi chú và liên kết dùng được khi chưa kết nối R2. [Cấu hình binding R2](https://developers.cloudflare.com/r2/api/workers/workers-api-usage/)
+
+Khi phát triển cục bộ, chạy `npm run db:migrate:local`, thêm `KNOWLEDGE_LOCAL_DEV=1` vào `.dev.vars` và mở ứng dụng qua `localhost` hoặc `127.0.0.1`. Chỉ dùng biến này cho môi trường cục bộ.

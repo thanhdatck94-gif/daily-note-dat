@@ -1,3 +1,5 @@
+import { openKnowledge } from './knowledge.js';
+
 const CATEGORY_LABELS = {
   task: 'Công việc',
   event: 'Sự kiện',
@@ -830,6 +832,7 @@ function switchTab(tabName, moveFocus = true) {
   document.querySelector('.mobile-title').textContent = heading.textContent;
   window.scrollTo(0, 0);
   if (moveFocus) heading.focus({ preventScroll: true });
+  if (tabName === 'knowledge') openKnowledge();
 }
 
 function exportMonthCsv() {

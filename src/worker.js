@@ -1,3 +1,5 @@
+import { handleKnowledge } from './knowledge.js';
+
 const ALLOWED_CATEGORIES = new Set(['task', 'event', 'note']);
 const ALLOWED_RECURRENCES = new Set(['none', 'daily', 'weekly', 'monthly']);
 const ALLOWED_MEDIA_TYPES = new Set(['video', 'web', 'tool', 'doc']);
@@ -948,6 +950,10 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const { pathname } = url;
+
+    if (pathname.startsWith('/api/knowledge/')) {
+      return handleKnowledge(request, env, url);
+    }
 
     if (pathname.startsWith('/api/')) {
       if (pathname === '/api/health' && request.method === 'GET') {

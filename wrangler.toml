@@ -12,3 +12,8 @@ binding = "DB"
 database_name = "daily-notes-db"
 database_id = "65b134c1-b75d-4448-872b-f16085ee4f50"
 migrations_dir = "migrations"
+
+# Sau khi tạo bucket R2 riêng tư, bỏ dấu # ở ba dòng dưới.
+# [[r2_buckets]]
+# binding = "KNOWLEDGE_FILES"
+# bucket_name = "daily-note-knowledge"

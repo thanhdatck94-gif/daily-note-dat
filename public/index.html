@@ -55,6 +55,7 @@
           <span>Lịch tháng</span>
         </button>
 
+        <button class="nav-item" data-tab="knowledge">Kiến thức</button>
       </nav>
 
       <div class="sidebar-footer">
@@ -253,8 +254,88 @@
         </div>
       </section>
 
+      <section id="tab-knowledge" class="tab-panel">
+        <div class="page-header">
+          <h2 tabindex="-1">Kiến thức</h2>
+          <button type="button" class="btn btn-primary" id="knowledgeNewNote">Tạo ghi chú</button>
+        </div>
+        <div id="knowledgeStatus" role="status" class="knowledge-status" hidden></div>
+        <div id="knowledgeLibrary">
+          <div class="card knowledge-controls">
+            <label>Tìm kiến thức
+              <input type="search" id="knowledgeSearch" placeholder="Ví dụ: OVERKILL" />
+            </label>
+            <label>Chủ đề
+              <select id="knowledgeTopicFilter"></select>
+            </label>
+            <button type="button" class="btn btn-outline" id="knowledgeNewTopic">Thêm chủ đề</button>
+            <button type="button" class="btn btn-ghost" id="knowledgeRenameTopic" disabled>Đổi tên chủ đề</button>
+          </div>
+          <div class="card task-list" id="knowledgeNoteList"></div>
+        </div>
+        <article class="card knowledge-note" id="knowledgeNote" hidden>
+          <div class="knowledge-note-actions">
+            <button type="button" class="btn btn-ghost" id="knowledgeBack">Về danh sách</button>
+            <button type="button" class="btn btn-outline" id="knowledgeEdit">Sửa ghi chú</button>
+          </div>
+          <h3 id="knowledgeNoteTitle" tabindex="-1"></h3>
+          <p id="knowledgeNoteMeta"></p>
+          <div id="knowledgeNoteBody" class="knowledge-note-body"></div>
+          <section aria-labelledby="knowledgeFilesTitle" class="knowledge-files">
+            <h4 id="knowledgeFilesTitle">Tài liệu đính kèm</h4>
+            <div id="knowledgeAttachments"></div>
+            <form id="knowledgeLinkForm" class="knowledge-controls">
+              <label>Tên liên kết<input type="text" id="knowledgeLinkName" maxlength="160" /></label>
+              <label>Địa chỉ liên kết<input type="url" id="knowledgeLinkUrl" required maxlength="2000" placeholder="https://" /></label>
+              <button type="submit" class="btn btn-outline">Thêm liên kết</button>
+            </form>
+            <form id="knowledgeFileForm" class="knowledge-controls">
+              <label>Tệp PDF, ảnh hoặc MP4 (tối đa 20 MB)
+                <input type="file" id="knowledgeFile" accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.mp4" required />
+              </label>
+              <button type="submit" class="btn btn-outline">Tải tệp lên</button>
+            </form>
+            <p id="knowledgeFileStatus" hidden>Kho tệp R2 chưa được kết nối.</p>
+          </section>
+        </article>
+      </section>
     </main>
   </div>
+
+  <dialog id="knowledgeTopicDialog" class="modal" aria-labelledby="knowledgeTopicHeading">
+    <form id="knowledgeTopicForm" class="card">
+      <div class="modal-header"><h3 id="knowledgeTopicHeading">Chủ đề</h3></div>
+      <div class="form-group"><label for="knowledgeTopicName">Tên chủ đề</label><input type="text" id="knowledgeTopicName" maxlength="80" required /></div>
+      <p class="knowledge-status" role="status" hidden></p>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close-knowledge="knowledgeTopicDialog">Hủy</button>
+        <button type="submit" class="btn btn-primary">Lưu chủ đề</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="knowledgeEditor" class="modal month-overview-dialog" aria-labelledby="knowledgeEditorHeading">
+    <form id="knowledgeEditorForm" class="card">
+      <div class="modal-header"><h3 id="knowledgeEditorHeading">Tạo ghi chú</h3></div>
+      <div class="form-group"><label for="knowledgeTitle">Tiêu đề</label><input type="text" id="knowledgeTitle" maxlength="160" required /></div>
+      <div class="form-row form-row-2">
+        <div class="form-group"><label for="knowledgeTopic">Chủ đề</label><select id="knowledgeTopic" required></select></div>
+        <div class="form-group"><label for="knowledgeTags">Thẻ từ khóa</label><input type="text" id="knowledgeTags" maxlength="300" placeholder="lệnh tắt, bản vẽ" /></div>
+      </div>
+      <div class="form-group">
+        <label for="knowledgeBody">Nội dung</label>
+        <textarea id="knowledgeBody" rows="9" maxlength="50000" aria-describedby="knowledgeFormat"></textarea>
+        <small id="knowledgeFormat">Dùng # cho tiêu đề, - cho danh sách và ba dấu backtick để bao đoạn lệnh.</small>
+      </div>
+      <label class="inline-check"><input type="checkbox" id="knowledgePinned" /> Ghim ghi chú</label>
+      <p class="knowledge-status" role="status" hidden></p>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-danger-ghost" id="knowledgeDeleteNote" hidden>Xóa ghi chú</button>
+        <button type="button" class="btn btn-ghost" data-close-knowledge="knowledgeEditor">Hủy</button>
+        <button type="submit" class="btn btn-primary">Lưu ghi chú</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="monthOverviewDialog" class="modal month-overview-dialog" aria-labelledby="overviewMonthLabel">
     <div class="card">
