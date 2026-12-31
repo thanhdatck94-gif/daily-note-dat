@@ -467,7 +467,7 @@ function computeUrgentItems() {
 function renderSmartReminderSystem() {
   const { overdue, dueTodayOrTomorrow, upcomingLife } = computeUrgentItems();
   const urgentCount = overdue.length + dueTodayOrTomorrow.length + upcomingLife.length;
-  document.title = urgentCount ? '(' + urgentCount + ') Daily Note Pro' : 'Daily Note Pro';
+  document.title = urgentCount ? '(' + urgentCount + ') Daily Note' : 'Daily Note';
   document.getElementById('rescheduleOverdueBtn').classList.toggle('hidden', overdue.length === 0);
 }
 

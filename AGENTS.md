@@ -2,7 +2,7 @@
 
 ## Project Structure
 
-Daily Note Pro is a Vietnamese-language notes and task tracker built on Cloudflare Workers and D1 (SQLite).
+Daily Note is a Vietnamese-language notes and task tracker built on Cloudflare Workers and D1 (SQLite).
 
 - `src/worker.js` contains the Worker entry point, API routes, and database access.
 - `public/` contains the static frontend. Edit `index.html` for markup, `styles.css` for layout and theme, and `app.js` for browser behavior and API calls.
